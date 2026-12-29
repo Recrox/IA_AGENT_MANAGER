@@ -86,7 +86,7 @@ Faites `git pull` avant de reprendre le travail, car la release ajoute un commit
 > - *Armurerie* : une batte, un pistolet, un bazooka et un spray de peinture, en plus des poings.
 > - *Massage* : une masseuse, une table et des bougies, pour souffler pendant que les agents travaillent.
 > - *Bourse* : les courbes en direct du S&P 500, de D-Wave, NVIDIA, Apple, Tesla, Anthropic et SpaceX, et un explorateur pour toutes les autres valeurs.
-> - *Terrasse* : vue sur la mer au couchant, un bar qui sert des cocktails, des transats, une piste de danse et un juke-box (house, hardstyle, lo-fi, synthwave).
+> - *Terrasse* : vue sur la mer au couchant, un bar qui sert des cocktails, des transats, une piste de danse et un juke-box (house, hardstyle, hardcore, lo-fi, synthwave) avec réglage du volume.
 > - *Des chats* se promènent, s'assoient, dorment, miaulent, ronronnent quand on les caresse, et s'enfuient aux explosions.
 > - *Studio* : un grand écran par projet pour lancer le jeu ou le site.
 > - *Licence* : l'abonnement Claude, ce qu'il reste de chaque limite et les tokens consommés par l'équipe.

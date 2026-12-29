@@ -211,7 +211,16 @@ function playMusic() {
   audio ??= new AudioContext();
   music.play(audio, talk ? 0.25 : onTerrace(player) ? 1 : 0.55);
 }
-const paintJukebox = () => office.jukebox.paint(nameplate(music.station.name, '#ffd9a0', '#2b1420'));
+const paintJukebox = () => office.jukebox.paint((ctx, w, h) => {
+  nameplate(music.station.name, '#ffd9a0', '#2b1420')(ctx, w, h * 0.8);
+  ctx.fillStyle = '#2b1420';
+  ctx.fillRect(0, h * 0.8, w, h * 0.2);
+  for (let i = 0; i < 10; i++) { ctx.fillStyle = i < music.volume ? '#7fe0d6' : '#54303f'; ctx.fillRect(w * (0.1 + i * 0.081), h * 0.78, w * 0.066, h * 0.1); }
+});
+function turnMusic(by) {
+  music.turn(by);
+  paintJukebox();
+}
 function changeMusic() {
   music.change();
   paintJukebox();
@@ -402,7 +411,7 @@ function things() {
     { x: BAR.x, y: 1.3, z: 9.95, range: 2.8, title: 'Marco / Barman', note: `Ensuite : ${DRINKS[(served + 1) % DRINKS.length][0]}`, keys: [['E', 'Prendre un verre']], e: serve },
     ...LOUNGERS.filter((place) => place !== lounge).map((place) => ({ x: place.x, y: 0.5, z: place.z, range: 2.6, title: 'Transat', keys: [['E', "S'allonger face à la mer"]], e: () => lieDown(place) })),
     ...market.things(overlay),
-    { x: 7.2, y: 1.1, z: 9.5, range: 2.8, title: 'Juke-box', note: music.station.name, keys: [['E', 'Changer de musique'], ['C', music.everywhere ? 'Seulement sur la terrasse' : 'Diffuser dans tout le bureau']], e: changeMusic, c: music.spread },
+    { x: 7.2, y: 1.1, z: 9.5, range: 2.8, title: 'Juke-box', note: `${music.station.name}, volume ${music.volume} sur 10`, keys: [['E', 'Changer de musique'], ['F', 'Plus fort'], ['L', 'Moins fort'], ['C', music.everywhere ? 'Seulement sur la terrasse' : 'Diffuser dans tout le bureau']], e: changeMusic, f: () => turnMusic(1), l: () => turnMusic(-1), c: music.spread },
     ...cats.map((cat) => ({ x: cat.x, y: 0.25, z: cat.z, range: 2.6, title: `${cat.name}, chat de bureau`, keys: [['E', 'Caresser']], e: () => {
       const line = CAT_LINES[Math.floor(Math.random() * CAT_LINES.length)];
       cat.pet();
