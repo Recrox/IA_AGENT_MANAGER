@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.7.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.6.0...v1.7.0) (2026-12-29)
+
+### Features
+
+* hardcore et réglage du volume sur le juke-box ([0d391d3](https://github.com/Recrox/IA_AGENT_MANAGER/commit/0d391d3c1feba3d2ffd4fbb4ca8158a9a4ab329f))
+
 # [1.6.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.5.0...v1.6.0) (2026-12-29)
 
 ### Features
