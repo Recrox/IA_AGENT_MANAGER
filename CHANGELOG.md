@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.1](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.9.0...v1.9.1) (2026-12-29)
+
+### Bug Fixes
+
+* un simple mot de passe pour l'accès en ligne ([810ed4f](https://github.com/Recrox/IA_AGENT_MANAGER/commit/810ed4f99b0a7b2dbc375c410c3cb62e56d9375b))
+
 # [1.9.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.8.0...v1.9.0) (2026-12-29)
 
 ### Features
