@@ -12,8 +12,3 @@ class_name = "Office"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Office"]
-
-# DRM accounts: names and passwords are checked by that Worker, this one never stores them.
-[[services]]
-binding = "DRM"
-service = "dofus-bank-manager-hdv"

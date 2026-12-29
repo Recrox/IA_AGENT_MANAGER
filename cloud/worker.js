@@ -1,11 +1,12 @@
 // The office on the Internet. The agents stay on the owner's computer, which opens a WebSocket to this Worker
 // (relay.js): each request of a signed-in browser goes down that socket, and the answer comes back up.
-// Whoever gets in can run programs on that computer, so only an administrator of DRM is let through.
+// Whoever gets in can run programs on that computer: the password is the only door.
 import { LOGIN, OFFLINE } from './pages.js';
 
 const COOKIE = '__Host-session';
 const MONTH = 30 * 24 * 3600;
 const MAX_BODY = 200_000;
+const HOUR = 3_600_000;
 const SAFE = {
   'strict-transport-security': 'max-age=31536000', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store',
 };
@@ -24,25 +25,17 @@ function tokenOf(request) {
 async function digest(value) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].join();
 }
-async function drm(env, action, body, token, ip = '') {
-  const response = await env.DRM.fetch(`https://drm/auth/${action}`, {
-    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, 'cf-connecting-ip': ip },
-  });
-  return { status: response.status, data: await response.json() };
+const sameText = (value) => value.trim().toLowerCase();
+// A session is an expiry date signed with both secrets: changing the password signs everyone out.
+async function sign(env, until) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(`${env.RELAY_KEY}\n${sameText(env.PASSWORD)}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mark = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(String(until))));
+  return `${until}.${[...mark].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
-
-async function login(request, env) {
-  const { name, pass } = await request.json().catch(() => null) ?? {};
-  let answer;
-  // DRM limits the attempts, by address and by name.
-  try { answer = await drm(env, 'login', { name, pass }, '', request.headers.get('cf-connecting-ip') ?? ''); } catch { return json(502, { error: 'Le serveur de DRM ne répond pas.' }); }
-  const { status, data } = answer;
-  if (status !== 200) return json(status, { error: data.error ?? 'Connexion refusée.' });
-  if (data.role !== 'admin') {
-    await drm(env, 'logout', {}, data.token).catch(() => {});
-    return json(403, { error: "Ce bureau est réservé à l'administrateur de DRM." });
-  }
-  return json(200, { ok: true }, cookie(data.token, MONTH));
+async function signedIn(request, env) {
+  const token = tokenOf(request);
+  const until = Number(token.split('.')[0]);
+  return Boolean(env.PASSWORD && env.RELAY_KEY) && until > Date.now() && await digest(token) === await digest(await sign(env, until));
 }
 
 export default {
@@ -56,8 +49,9 @@ export default {
     }
     if (url.protocol === 'http:' && url.hostname !== 'localhost') return Response.redirect(`https://${url.host}${url.pathname}`, 301);
     if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return json(403, { error: 'Origine refusée' });
-    if (url.pathname === '/login' && request.method === 'POST') return login(request, env);
-    return tokenOf(request) ? office().fetch(request) : signIn(request);
+    if (url.pathname === '/login' && request.method === 'POST') return office().fetch(request);
+    if (url.pathname === '/logout' && request.method === 'POST') return json(200, {}, cookie('', 0));
+    return await signedIn(request, env) ? office().fetch(request) : signIn(request);
   },
 };
 
@@ -66,7 +60,6 @@ export class Office {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
-    this.sessions = new Map();
     this.pending = new Map();
     // Answered without waking this object up, so an idle night costs nothing.
     if (globalThis.WebSocketRequestResponsePair) ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -75,25 +68,23 @@ export class Office {
   async fetch(request) {
     const { pathname } = new URL(request.url);
     if (pathname === '/relay') return this.attach();
-    const token = tokenOf(request);
-    if (pathname === '/logout' && request.method === 'POST') {
-      this.sessions.delete(token);
-      await drm(this.env, 'logout', {}, token).catch(() => {});
-      return json(200, {}, cookie('', 0));
-    }
-    try { if (!await this.isAdmin(token)) return signIn(request, cookie('', 0)); } catch { return json(502, { error: 'Le serveur de DRM ne répond pas.' }); }
-    return this.forward(request);
+    if (pathname === '/login') return this.login(request);
+    // Checked here too: during a deployment, an older entrance can talk to this newer object.
+    return await signedIn(request, this.env) ? this.forward(request) : signIn(request);
   }
 
-  // Asked again every five minutes: a banned or signed-out account does not stay in longer.
-  async isAdmin(token) {
-    if (this.sessions.get(token) > Date.now()) return true;
-    this.sessions.delete(token);
-    const { status, data } = await drm(this.env, 'me', {}, token);
-    if (status >= 500) throw new Error('DRM');
-    if (status !== 200 || data.role !== 'admin') return false;
-    this.sessions.set(token, Date.now() + 300_000);
-    return true;
+  // At most 5 wrong passwords an hour from one address, and 30 from everyone: a short password cannot be guessed by trying.
+  async login(request) {
+    const { password } = await request.json().catch(() => null) ?? {};
+    const { storage } = this.ctx;
+    const ip = request.headers.get('cf-connecting-ip') ?? '';
+    const failures = (await storage.get('failures') ?? []).filter(({ at }) => at > Date.now() - HOUR);
+    if (failures.length >= 30 || failures.filter((one) => one.ip === ip).length >= 5) return json(429, { error: "Trop d'essais : réessayez dans une heure." });
+    // Counted before the check, so that attempts sent together are all counted.
+    await storage.put('failures', [...failures, { ip, at: Date.now() }]);
+    if (!this.env.PASSWORD || !this.env.RELAY_KEY || typeof password !== 'string' || await digest(sameText(password)) !== await digest(sameText(this.env.PASSWORD))) return json(401, { error: 'Mot de passe incorrect.' });
+    await storage.put('failures', failures);
+    return json(200, { ok: true }, cookie(await sign(this.env, Date.now() + MONTH * 1000), MONTH));
   }
 
   attach() {

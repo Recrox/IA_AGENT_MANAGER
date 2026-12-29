@@ -15,11 +15,9 @@ input:focus-visible, button:focus-visible { outline: 2px solid #5fd9cb; outline-
 #error { color: #ff9d8f; min-height: 24px; }
 </style></head><body><main>${body}</main></body></html>`;
 
-// The password never leaves the browser: like the DRM application (DrmLogin.cs), only a key derived from it is sent.
-export const LOGIN = page('Bureau des agents', `<h1>Bureau des agents</h1><p>Connectez-vous avec votre compte administrateur DRM.</p>
-<form><label>Pseudo<input name="username" autocomplete="username" required autofocus maxlength="20" autocapitalize="none" spellcheck="false"></label>
-<label>Mot de passe<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
-<p id="error" role="alert"></p><button>Se connecter</button></form>
+export const LOGIN = page('Bureau des agents', `<h1>Bureau des agents</h1>
+<form><label>Mot de passe<input name="password" type="password" autocomplete="current-password" required autofocus maxlength="200"></label>
+<p id="error" role="alert"></p><button>Entrer</button></form>
 <script>
 const form = document.querySelector('form'), error = document.querySelector('#error'), button = document.querySelector('button');
 form.onsubmit = async (event) => {
@@ -27,11 +25,7 @@ form.onsubmit = async (event) => {
   button.disabled = true;
   error.textContent = '';
   try {
-    const text = new TextEncoder(), name = form.username.value.trim();
-    const key = await crypto.subtle.importKey('raw', text.encode(form.password.value), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: text.encode('drm:' + name.toLowerCase()), iterations: 600000 }, key, 256);
-    const pass = btoa(String.fromCharCode(...new Uint8Array(bits)));
-    const response = await fetch('/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pass }) });
+    const response = await fetch('/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: form.password.value }) });
     if (response.ok) return location.replace('/');
     error.textContent = (await response.json()).error;
   } catch { error.textContent = 'Connexion impossible, réessayez.'; }
@@ -39,5 +33,5 @@ form.onsubmit = async (event) => {
 };
 </script>`);
 
-export const OFFLINE = page('Bureau fermé', `<h1>Bureau fermé</h1><p>Vous êtes connecté, mais le PC où vivent vos agents n'est pas relié. Allumez-le et lancez « npm start » dans le dossier du projet : cette page s'ouvrira toute seule.</p>
+export const OFFLINE = page('Bureau fermé', `<h1>Bureau fermé</h1><p>Mot de passe accepté, mais le PC où vivent vos agents n'est pas relié. Lancez « npm start » dans le dossier du projet ; s'il tourne déjà depuis avant une mise à jour, arrêtez-le avec Ctrl+C et relancez-le. Cette page s'ouvrira toute seule.</p>
 <script>setInterval(() => fetch('/', { headers: { accept: '*/*' } }).then((r) => r.ok && location.reload(), () => {}), 5000);</script>`);

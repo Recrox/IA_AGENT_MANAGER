@@ -60,9 +60,9 @@ Les cours viennent de Yahoo Finance, sans compte ni clé. Seuls les symboles et 
 
 Les agents restent sur votre PC : Claude Code et vos dossiers y sont. Un Worker Cloudflare (`cloud/`) sert la page de connexion et relaie le bureau. C'est le PC qui appelle le Worker (`relay.js`), donc aucun port n'est à ouvrir, mais il doit être allumé avec `npm start` lancé.
 
-L'accès demande le compte **administrateur** de Dofus Retro Manager, le serveur de comptes désigné par `service` dans `cloud/wrangler.toml`. Les autres comptes sont refusés. Le mot de passe ne quitte pas le navigateur, seule une dérivation est envoyée. Une connexion dure 30 jours, sauf si vous cliquez sur « Se déconnecter » dans le menu `Échap`.
+L'entrée demande un mot de passe, sans distinction entre majuscules et minuscules. Après 5 erreurs en une heure, l'adresse est bloquée. Une connexion dure 30 jours, sauf si vous cliquez sur « Se déconnecter » dans le menu `Échap`.
 
-Quiconque se connecte peut faire travailler vos agents, donc lancer des programmes sur ce PC : gardez un mot de passe solide.
+Quiconque connaît ce mot de passe peut faire travailler vos agents, donc lancer des programmes sur ce PC : choisissez-le long et gardez-le pour vous. Pour le changer, relancez la commande `PASSWORD` ci-dessous ; tout le monde est alors déconnecté.
 
 Installation, une seule fois :
 
@@ -70,6 +70,7 @@ Installation, une seule fois :
 npx wrangler login
 npm run deploy
 npx wrangler secret put RELAY_KEY --config cloud/wrangler.toml   # une longue clé aléatoire
+npx wrangler secret put PASSWORD --config cloud/wrangler.toml    # le mot de passe d'entrée
 ```
 
 puis `data/online.json`, avec l'adresse affichée et la même clé :
