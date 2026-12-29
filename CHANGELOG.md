@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.2.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.1.0...v1.2.0) (2026-12-29)
+
+### Features
+
+* la page demande d'ouvrir ses vrais agents ou la démo ([4d55672](https://github.com/Recrox/IA_AGENT_MANAGER/commit/4d55672ed9c6705b47e389f61a21c75b4ae8b11c))
+
 # [1.1.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.0.0...v1.1.0) (2026-12-29)
 
 ### Bug Fixes
