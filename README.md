@@ -56,6 +56,30 @@ Claude Code ne signale pas les offres temporaires. Pour en afficher une, créez 
 
 Les cours viennent de Yahoo Finance, sans compte ni clé. Seuls les symboles et les mots cherchés lui sont envoyés. Ce service n'est pas officiel : il peut changer ou s'arrêter.
 
+## Depuis Internet
+
+Les agents restent sur votre PC : Claude Code et vos dossiers y sont. Un Worker Cloudflare (`cloud/`) sert la page de connexion et relaie le bureau. C'est le PC qui appelle le Worker (`relay.js`), donc aucun port n'est à ouvrir, mais il doit être allumé avec `npm start` lancé.
+
+L'accès demande le compte **administrateur** de Dofus Retro Manager, le serveur de comptes désigné par `service` dans `cloud/wrangler.toml`. Les autres comptes sont refusés. Le mot de passe ne quitte pas le navigateur, seule une dérivation est envoyée. Une connexion dure 30 jours, sauf si vous cliquez sur « Se déconnecter » dans le menu `Échap`.
+
+Quiconque se connecte peut faire travailler vos agents, donc lancer des programmes sur ce PC : gardez un mot de passe solide.
+
+Installation, une seule fois :
+
+```sh
+npx wrangler login
+npm run deploy
+npx wrangler secret put RELAY_KEY --config cloud/wrangler.toml   # une longue clé aléatoire
+```
+
+puis `data/online.json`, avec l'adresse affichée et la même clé :
+
+```json
+{ "url": "https://ia-agent-manager.<compte>.workers.dev", "key": "la clé" }
+```
+
+Supprimez ce fichier, ou lancez avec `ONLINE=0`, pour rester hors ligne. Après une modification de `cloud/`, relancez `npm run deploy`.
+
 ## Bon à savoir
 
 - **Coût.** Une consigne, « Revue de code » et « Challenger » lancent un vrai tour de Claude. « Progrès », « Blocages » et « Féliciter » ne consomment rien.

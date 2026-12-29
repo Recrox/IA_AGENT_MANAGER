@@ -653,6 +653,10 @@ for (const dialog of document.querySelectorAll('dialog:not(#start)')) dialog.add
 $('#start').addEventListener('cancel', (event) => event.preventDefault());
 $('#enter').onclick = () => { $('#start').close(); lock(); };
 $('#switch').onclick = () => location.reload();
+// On the Internet (cloud/worker.js), the office is behind a sign-in page.
+const online = !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+$('#logout').hidden = !online;
+$('#logout').onclick = () => fetch('/logout', { method: 'POST' }).then(() => location.reload(), () => ui.notify('Déconnexion impossible, réessayez.'));
 let chosen = false;
 for (const id of ['real', 'demo']) $(`#${id}`).onclick = () => {
   chosen = true;
@@ -751,7 +755,7 @@ function connect() {
   events.addEventListener('agent', ({ data }) => update(JSON.parse(data)));
   events.addEventListener('fired', ({ data }) => remove(JSON.parse(data).id));
   events.addEventListener('project', ({ data }) => { const project = JSON.parse(data); projects.set(project.name, project); projectsDirty = true; });
-  events.onerror = () => ui.notify(events.readyState === EventSource.CLOSED ? RESTART : 'Serveur injoignable, nouvelle tentative…', true);
+  events.onerror = () => ui.notify(events.readyState === EventSource.CLOSED ? (online ? 'Connexion perdue : rechargez la page.' : RESTART) : 'Serveur injoignable, nouvelle tentative…', true);
 }
 
 // --- Loop ---

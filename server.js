@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { findRepos } from './repos.js';
 import { createMarket } from './quotes.js';
+import { goOnline } from './relay.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DESKS = 24; // same as the layout in public/office.js
@@ -146,6 +147,8 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
   const emit = (type, data) => {
     for (const res of clients) res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
   };
+  // Keeps quiet connections from being cut on the way.
+  const heartbeat = setInterval(() => { for (const res of clients) res.write(':\n\n'); }, 25_000).unref();
   const changed = (agent) => emit('agent', view(agent));
 
   function finish(agent, turn, status, body) {
@@ -461,6 +464,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
   return {
     server, route, saveProject, hire,
     async close() {
+      clearInterval(heartbeat);
       for (const [id, turn] of running) {
         kill(turn);
         state.agents.find((a) => a.id === id).status = 'stopped';
@@ -477,6 +481,11 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 4317);
   const office = createOffice({ reposDir: path.dirname(ROOT), openDemo: async () => (await import('./demo/office.js')).openDemo() });
-  office.server.listen(port, '127.0.0.1', () => console.log(`Le bureau est ouvert : http://localhost:${port}`));
+  office.server.listen(port, '127.0.0.1', () => {
+    console.log(`Le bureau est ouvert : http://localhost:${port}`);
+    // Written once by the setup in README.md. ONLINE=0 keeps this server off the Internet.
+    const online = path.join(ROOT, 'data', 'online.json');
+    if (process.env.ONLINE !== '0' && fs.existsSync(online)) goOnline({ ...JSON.parse(fs.readFileSync(online, 'utf8')), port });
+  });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, async () => { await office.close(); process.exit(0); });
 }
