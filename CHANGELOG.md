@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.6.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.5.0...v1.6.0) (2026-12-29)
+
+### Features
+
+* salle Bourse avec cours en direct et explorateur, juke-box avec hardstyle ([64c34eb](https://github.com/Recrox/IA_AGENT_MANAGER/commit/64c34ebe5be02dadab22efa12d6e56d0d2eb6800))
+
 # [1.5.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.4.0...v1.5.0) (2026-12-29)
 
 ### Features
