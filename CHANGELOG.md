@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.3.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.2.0...v1.3.0) (2026-12-29)
+
+### Features
+
+* parler aux agents au micro en maintenant V ([7ce2115](https://github.com/Recrox/IA_AGENT_MANAGER/commit/7ce2115e3ccab2e86f7e3ba28d3c256d4f5995a8))
+
 # [1.2.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.1.0...v1.2.0) (2026-12-29)
 
 ### Features
