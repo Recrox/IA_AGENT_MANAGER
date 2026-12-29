@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.8.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.7.0...v1.8.0) (2026-12-29)
+
+### Features
+
+* choix de l'effort au recrutement et en conversation ([c4a3844](https://github.com/Recrox/IA_AGENT_MANAGER/commit/c4a3844f80b93bff61a029022cec1a0d36ccb35c))
+
 # [1.7.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.6.0...v1.7.0) (2026-12-29)
 
 ### Features
