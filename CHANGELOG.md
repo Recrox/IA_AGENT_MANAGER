@@ -1,5 +1,15 @@
 # Changelog
 
+# [1.1.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.0.0...v1.1.0) (2026-12-29)
+
+### Bug Fixes
+
+* le coût d'un agent n'est plus compté plusieurs fois ([575aff4](https://github.com/Recrox/IA_AGENT_MANAGER/commit/575aff4471484f78f2ed0ecf2f6e5bf205bf1939))
+
+### Features
+
+* salle Licence avec l'abonnement, les limites restantes et les tokens par agent ([0dfe14e](https://github.com/Recrox/IA_AGENT_MANAGER/commit/0dfe14e8fb6c5e9a346eef091149d6b033af6837))
+
 # 1.0.0 (2026-12-29)
 
 ### Features
