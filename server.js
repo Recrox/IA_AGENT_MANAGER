@@ -5,12 +5,13 @@ import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { findRepos } from './repos.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DESKS = 24; // same as the layout in public/office.js
 const MAX_REPORTS = 50;
 const MODES = ['acceptEdits', 'auto', 'plan'];
-const MODELS = ['', 'haiku', 'sonnet', 'opus', 'fable'];
+const MODELS = ['', 'claude-opus-5-6', 'claude-fable-5-2', 'claude-sonnet-5-6', 'claude-haiku-5-5'];
 const COLORS = ['#5fd9cb', '#4fb6e8', '#f2a14a', '#e87a6a', '#b6d158', '#e8c94f'];
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -100,7 +101,7 @@ export function parseUsage(output) {
   return limits;
 }
 
-export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findClaude(), base = '/api', openDemo } = {}) {
+export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findClaude(), base = '/api', openDemo, reposDir } = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const state = { projects: [], agents: [] };
   const running = new Map();
@@ -397,6 +398,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
         clients.add(res);
         return req.on('close', () => clients.delete(res));
       case 'GET license': return json(200, await getLicense());
+      case 'GET repos': return json(200, reposDir ? findRepos(reposDir).sort((a, b) => (a.cwd === ROOT) - (b.cwd === ROOT)) : []);
       case 'POST projects': return json(200, saveProject(await readJson(req)));
       case 'POST agents': return json(201, hire(await readJson(req)));
       case 'POST agents/:id/message': {
@@ -462,7 +464,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 4317);
-  const office = createOffice({ openDemo: async () => (await import('./demo/office.js')).openDemo() });
+  const office = createOffice({ reposDir: path.dirname(ROOT), openDemo: async () => (await import('./demo/office.js')).openDemo() });
   office.server.listen(port, '127.0.0.1', () => console.log(`Le bureau est ouvert : http://localhost:${port}`));
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, async () => { await office.close(); process.exit(0); });
 }

@@ -5,6 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createOffice, parseUsage } from '../server.js';
+import { findRepos } from '../repos.js';
 import { openDemo } from '../demo/office.js';
 
 process.env.FAKE_DELAY = '5';
@@ -68,6 +69,23 @@ test('the licence shows what is left, without the e-mail address', async (t) => 
     { name: 'Session actuelle', used: 12, resetsAt: null, resets: 'soon' },
   ]);
   assert.deepEqual(parseUsage('Usage is billed to your API key'), []);
+});
+
+test('local repositories come with their folder and address', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'repos-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const files = {
+    'ng/.git/HEAD': '', 'ng/package.json': '{"dependencies":{"@angular/core":"1"}}', 'ng/angular.json': '{"serve":{"options":{"port": 4300}}}',
+    'vite/.git/HEAD': '', 'vite/web/package.json': '\uFEFF{"devDependencies":{"vite":"1"}}', 'vite/api/Properties/launchSettings.json': '{"profiles":{"a":{"commandName":"Project","applicationUrl":"http://localhost:1"}}}',
+    'net/.git/HEAD': '', 'net/api/Properties/launchSettings.json': '{"profiles":{"iis":{"commandName":"IISExpress"},"https":{"commandName":"Project","applicationUrl":"https://localhost:7272;http://localhost:5132"}}}',
+    'plain/.git/HEAD': '', 'plain/package.json': 'not json', 'nogit/package.json': '{"dependencies":{"next":"1"}}',
+  };
+  for (const [name, content] of Object.entries(files)) {
+    fs.mkdirSync(path.join(root, path.dirname(name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), content);
+  }
+  const found = Object.fromEntries(findRepos(root).map((repo) => [repo.name, repo.url]));
+  assert.deepEqual(found, { ng: 'http://localhost:4300', vite: 'http://localhost:5173', net: 'http://localhost:5132', plain: '' });
 });
 
 test('an agent works, reports, keeps its session and queues messages', async (t) => {

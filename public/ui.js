@@ -119,26 +119,37 @@ export function createUi({ agents, projects, visit, fired }) {
   const form = $('form', dialogs.hire);
   const field = form.elements;
   let desk;
+  let repos = [];
   field.mode.append(...Object.entries(MODES).map(([value, label]) => element('option', label, { value })));
   const toggleFresh = () => {
     const fresh = field.project.value === FRESH;
     $('#fresh').hidden = !fresh;
     field.projectName.required = field.cwd.required = fresh;
     $('#fresh').disabled = !fresh;
+    const place = projects.get(field.project.value) ?? repos.find((repo) => repo.name === field.project.value);
+    $('#where').textContent = place ? `${place.cwd}${place.url ? `, s'ouvre sur ${place.url}` : ''}` : '';
   };
   field.project.onchange = toggleFresh;
-  function hire(place) {
-    desk = place;
+  function listProjects() {
     const last = field.project.value;
-    field.project.replaceChildren(...[...projects.keys()].map((name) => element('option', name, { value: name })), element('option', 'Nouveau projet…', { value: FRESH }));
-    if (projects.has(last)) field.project.value = last;
+    field.project.replaceChildren(...[...projects.keys(), ...repos.map((repo) => repo.name)].map((name) => element('option', name, { value: name })), element('option', 'Autre dossier…', { value: FRESH }));
+    if (projects.has(last) || repos.some((repo) => repo.name === last)) field.project.value = last;
+    toggleFresh();
+  }
+  async function hire(place) {
+    desk = place;
+    // Opens first: the office takes the mouse back as soon as no dialog is open.
+    dialogs.hire.showModal();
     const used = new Set([...agents.values()].map((a) => a.name));
     field.name.value = NAMES.find((name) => !used.has(name)) ?? '';
-    field.role.value = field.task.value = '';
+    field.role.value = 'Développeur';
+    field.task.value = '';
     $('.error', form).textContent = '';
-    toggleFresh();
-    dialogs.hire.showModal();
-    field.role.focus();
+    field.task.focus();
+    listProjects();
+    // The local Git repositories, minus those already in the office.
+    repos = (await attempt(api('GET', 'repos')) ?? []).filter((repo) => ![...projects.values()].some((p) => p.name === repo.name || p.cwd === repo.cwd));
+    listProjects();
   }
   form.onsubmit = async (event) => {
     event.preventDefault();
@@ -151,7 +162,7 @@ export function createUi({ agents, projects, visit, fired }) {
         if (projects.has(field.projectName.value.trim())) throw new Error('Ce projet existe déjà, choisissez-le dans la liste.');
         project = (await api('POST', 'projects', { name: field.projectName.value, cwd: field.cwd.value, url: field.url.value })).name;
         field.projectName.value = field.cwd.value = field.url.value = '';
-      }
+      } else if (!projects.has(project)) await api('POST', 'projects', repos.find((repo) => repo.name === project));
       await api('POST', 'agents', { name: field.name.value, role: field.role.value, project, model: field.model.value, mode: field.mode.value, task: field.task.value, desk });
       dialogs.hire.close();
     } catch (error) {

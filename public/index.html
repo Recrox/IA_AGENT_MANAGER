@@ -73,14 +73,14 @@
     <form method="dialog">
       <h2>Recruter un agent</h2>
       <div class="pair"><label>Nom<input name="name" required maxlength="20"></label>
-      <label>Rôle<input name="role" required maxlength="60" placeholder="Éclairage, tests, API…"></label></div>
-      <label>Projet<select name="project"></select></label>
+      <label>Rôle<input name="role" required maxlength="60"></label></div>
+      <label>Projet<select name="project"></select><small id="where"></small></label>
       <fieldset id="fresh">
         <label>Nom du projet<input name="projectName" maxlength="40"></label>
         <label>Dossier (chemin complet)<input name="cwd" placeholder="C:\Users\moi\repos\mon-jeu"></label>
         <label>Adresse pour le lancer (facultatif)<input name="url" type="url" placeholder="http://localhost:5173"></label>
       </fieldset>
-      <div class="pair"><label>Modèle<select name="model"><option value="">Par défaut</option><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option><option value="fable">Fable</option></select></label>
+      <div class="pair"><label>Modèle<select name="model"><option value="claude-opus-5-6">Opus 5.6</option><option value="claude-fable-5-2">Fable 5.2</option><option value="claude-sonnet-5-6">Sonnet 5.6</option><option value="claude-haiku-5-5">Haiku 5.5</option><option value="">Réglage de Claude Code</option></select></label>
       <label>Autonomie<select name="mode"></select></label></div>
       <label>Première consigne (facultatif)<textarea name="task" rows="3" maxlength="20000"></textarea></label>
       <p class="error" role="alert"></p>
