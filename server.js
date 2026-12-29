@@ -18,8 +18,10 @@ const TYPES = {
 };
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 
-// The page is read from disk but this program stays in memory: after an update, both must match again.
-const codeDate = () => fs.statSync(fileURLToPath(import.meta.url)).mtimeMs;
+// The page is kept in memory from the start, so it always matches this program, even once the files are updated.
+const PUBLIC = path.join(ROOT, 'public');
+const page = new Map(fs.readdirSync(PUBLIC).map((name) => [`/${name}`, fs.readFileSync(path.join(PUBLIC, name))]));
+const codeDate = () => Math.max(...[fileURLToPath(import.meta.url), ...fs.readdirSync(PUBLIC).map((name) => path.join(PUBLIC, name))].map((file) => fs.statSync(file).mtimeMs));
 const startedWith = codeDate();
 
 class HttpError extends Error {
@@ -349,22 +351,24 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     return body;
   }
 
+  const headers = (file) => ({
+    'content-type': TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'cache-control': 'no-cache', 'x-content-type-options': 'nosniff',
+    'content-security-policy': "frame-ancestors 'none'",
+  });
   function sendFile(res, file) {
     const stream = fs.createReadStream(file);
-    stream.on('open', () => res.writeHead(200, {
-      'content-type': TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
-      'cache-control': 'no-cache', 'x-content-type-options': 'nosniff',
-      'content-security-policy': "frame-ancestors 'none'",
-    }));
+    stream.on('open', () => res.writeHead(200, headers(file)));
     stream.on('error', () => { if (!res.headersSent) res.writeHead(404); res.end(); });
     stream.pipe(res);
   }
 
   function sendStatic(res, pathname) {
-    const vendor = pathname.startsWith('/three/');
-    const base = vendor ? path.join(ROOT, 'node_modules', 'three') : path.join(ROOT, 'public');
-    const file = path.join(base, vendor ? pathname.slice(7) : pathname === '/' ? 'index.html' : pathname);
-    if (!file.startsWith(base + path.sep)) throw new HttpError(404, 'Introuvable');
+    const name = pathname === '/' ? '/index.html' : pathname;
+    if (page.has(name)) return res.writeHead(200, headers(name)).end(page.get(name));
+    const three = path.join(ROOT, 'node_modules', 'three');
+    const file = path.join(three, pathname.slice('/three'.length));
+    if (!pathname.startsWith('/three/') || !file.startsWith(three + path.sep)) throw new HttpError(404, 'Introuvable');
     sendFile(res, file);
   }
 

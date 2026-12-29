@@ -118,6 +118,9 @@ test('other sites, bad input and paths outside public are refused', async (t) =>
   assert.equal((await call('POST', '/api/agents', { ...agent, model: '--help' })).status, 400);
   assert.equal((await call('POST', '/api/projects', { name: 'Z', cwd: 'relatif' })).status, 400);
   assert.equal((await call('POST', '/api/projects', { name: 'Z', cwd: dir, url: 'javascript:alert(1)' })).status, 400);
+  assert.match(await (await fetch(base)).text(), /Bureau des agents/);
+  assert.equal((await fetch(`${base}/main.js`)).headers.get('content-type'), 'text/javascript');
+  assert.equal((await fetch(`${base}/three/build/three.module.js`)).status, 200);
   assert.equal((await fetch(`${base}/..%2fserver.js`)).status, 404);
   assert.equal((await fetch(`${base}/three/..%2f..%2fserver.js`)).status, 404);
   assert.equal((await fetch(`${base}/%`)).status, 400);
