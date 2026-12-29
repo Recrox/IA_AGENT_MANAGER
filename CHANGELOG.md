@@ -1,5 +1,12 @@
 # Changelog
 
+# [1.4.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.3.1...v1.4.0) (2026-12-29)
+
+### Features
+
+* bazooka, spray de peinture, salle de massage et chats ([a5a8ca3](https://github.com/Recrox/IA_AGENT_MANAGER/commit/a5a8ca3040a295455cd7f278901c39f6aa376f21))
+* recrutement prérempli avec les dépôts Git locaux et Opus 5.6 ([02b1718](https://github.com/Recrox/IA_AGENT_MANAGER/commit/02b171862afa1545f27ccd0a145ebb3320f48fec))
+
 ## [1.3.1](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.3.0...v1.3.1) (2026-12-29)
 
 ### Bug Fixes
