@@ -28,6 +28,10 @@ export const DESKS = COLUMNS.length * ROWS.length;
 export const SEATS = [-3, -1, 1, 3].map((x) => ({ x, z: -19.3 }));
 
 export const MASSAGE = { x: 18, z: -11.6 };
+export const TERRACE = { x1: 6, x2: 20, z1: 9, z2: 18 };
+export const BAR = { x: 16.6, z: 10.7 };
+export const LOUNGERS = [9.2, 11.6, 14].map((x) => ({ x, z: 16.2 }));
+export const onTerrace = ({ x, z }) => x > TERRACE.x1 && z > TERRACE.z1;
 
 export const colliders = [];
 const collide = (x, z, w, d, tall = false) => colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, tall });
@@ -154,11 +158,12 @@ export function buildOffice(scene, desks) {
     walls.box(alongX ? 2.4 : 0.2, 0.85, alongX ? 0.2 : 2.4, NAVY, x, HEIGHT - 0.425, z);
     for (const side of [-1, 1]) walls.box(alongX ? 0.08 : 0.24, 2.4, alongX ? 0.24 : 0.08, DARK, x + (alongX ? side * 1.2 : 0), 1.2, z + (alongX ? 0 : side * 1.2));
   }
-  function room(x1, x2, z1, z2, floor) {
+  function room(x1, x2, z1, z2, floor, outdoor) {
     const [w, d, x, z] = [x2 - x1, z2 - z1, (x1 + x2) / 2, (z1 + z2) / 2];
     floor.repeat.set(w / 2, d / 2);
     const ground = add(new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floor, roughness: 0.95 })), x, 0, z);
     ground.receiveShadow = true;
+    if (outdoor) return;
     add(new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a343d', roughness: 1 })), x, HEIGHT, z);
     const [nx, nz] = [Math.round(w / 2.6), Math.round(d / 2)];
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) lamps.box(1.5, 0.02, 0.85, '#f4faff', x1 + ((i + 0.5) * w) / nx, HEIGHT - 0.012, z1 + ((j + 0.5) * d) / nz);
@@ -172,9 +177,10 @@ export function buildOffice(scene, desks) {
   room(-25, -13, -6, 6, carpet('#1750a6'));
   room(-6, 6, 9, 18, carpet('#17436f', true));
   room(13, 23, -15, -6, carpet('#8a5f42', true));
+  room(TERRACE.x1, TERRACE.x2, TERRACE.z1, TERRACE.z2, carpet('#b58a60', true), true);
 
   doorway(-13, 9, 13, 9);
-  wall(-6, 9, -6, 18); wall(6, 9, 6, 18); wall(-6, 18, 6, 18);
+  wall(-6, 9, -6, 18); doorway(6, 9, 6, 18); wall(-6, 18, 6, 18); wall(13, 9, 20, 9);
   doorway(-13, -9, 13, -9);
   doorway(-13, -9, -13, 9);
   doorway(13, -9, 13, 9);
@@ -184,7 +190,7 @@ export function buildOffice(scene, desks) {
   wall(-25, -6, -25, 6); wall(-25, -6, -13, -6); wall(-25, 6, -13, 6);
 
   // Door signs, on both sides
-  for (const [label, back, x, z, turn] of [['RÉUNION', 'BULLPEN', 0, -9, 0], ['ARMURERIE', 'BULLPEN', 13, 0, -Math.PI / 2], ['STUDIO', 'BULLPEN', -13, 0, Math.PI / 2], ['LICENCE', 'BULLPEN', 0, 9, Math.PI], ['MASSAGE', 'ARMURERIE', 18, -6, 0]]) {
+  for (const [label, back, x, z, turn] of [['RÉUNION', 'BULLPEN', 0, -9, 0], ['ARMURERIE', 'BULLPEN', 13, 0, -Math.PI / 2], ['STUDIO', 'BULLPEN', -13, 0, Math.PI / 2], ['LICENCE', 'BULLPEN', 0, 9, Math.PI], ['MASSAGE', 'ARMURERIE', 18, -6, 0], ['TERRASSE', 'LICENCE', 6, 13.5, -Math.PI / 2]]) {
     const [nx, nz] = [Math.sin(turn) * 0.11, Math.cos(turn) * 0.11];
     add(new Panel(2.2, 0.42, 512, sign(label)), x + nx, 2.78, z + nz, turn);
     add(new Panel(2.2, 0.42, 512, sign(back)), x - nx, 2.78, z - nz, turn + Math.PI);
@@ -265,6 +271,49 @@ export function buildOffice(scene, desks) {
   const spaMesh = add(spa.mesh(), 0, 0, 0);
   spaMesh.castShadow = spaMesh.receiveShadow = true;
   add(candles.mesh(glow), 0, 0, 0);
+
+  // Terrace: glass railing, dance floor, bar, sunbeds and a string of lights
+  const deck = new Kit();
+  const bulbs = new Kit();
+  const glass = new Kit();
+  const { x1, x2, z1, z2 } = TERRACE;
+  glass.box(x2 - x1, 0.86, 0.02, '#cfeaf2', (x1 + x2) / 2, 0.47, z2).box(0.02, 0.86, z2 - z1, '#cfeaf2', x2, 0.47, (z1 + z2) / 2);
+  deck.box(x2 - x1 + 0.1, 0.05, 0.1, WOOD, (x1 + x2) / 2, 0.92, z2).box(0.1, 0.05, z2 - z1, WOOD, x2, 0.92, (z1 + z2) / 2);
+  for (let x = x1 + 2; x <= x2; x += 2) deck.box(0.05, 0.92, 0.05, '#eef1f0', x, 0.46, z2);
+  for (let z = z1 + 1.5; z < z2; z += 1.5) deck.box(0.05, 0.92, 0.05, '#eef1f0', x2, 0.46, z);
+  collide((x1 + x2) / 2, z2, x2 - x1, 0.12); collide(x2, (z1 + z2) / 2, 0.12, z2 - z1);
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) deck.box(0.68, 0.02, 0.68, ['#e2557a', '#f2c14e', '#3fb8af'][(i + j) % 3], 9 + i * 0.7, 0.01, 9.75 + j * 0.7);
+  deck.soft(4, 1.02, 0.5, 0.03, '#8a5532', BAR.x, 0.52, BAR.z).soft(4.2, 0.06, 0.7, 0.025, '#f1e3cb', BAR.x, 1.06, BAR.z).box(4.02, 0.05, 0.52, '#3fb8af', BAR.x, 0.2, BAR.z);
+  collide(BAR.x, BAR.z, 4.2, 0.7);
+  const drinks = ['#3f8f4c', '#b5651d', '#f5a3a8', '#e9e4d2', '#ff7a2a', '#7c2f1c'];
+  for (const y of [1.45, 1.95]) {
+    deck.box(3.6, 0.04, 0.24, WOOD, BAR.x, y, 9.22);
+    for (let i = 0; i < 14; i++) deck.tube(0.036, 0.036, 0.2, drinks[(i * 5 + Math.round(y)) % 6], BAR.x - 1.6 + i * 0.246, y + 0.12, 9.22).tube(0.012, 0.02, 0.09, drinks[(i * 5 + Math.round(y)) % 6], BAR.x - 1.6 + i * 0.246, y + 0.265, 9.22);
+  }
+  for (const x of [-1.3, 0, 1.3]) { deck.tube(0.19, 0.19, 0.06, '#e2557a', BAR.x + x, 0.76, BAR.z + 0.85).tube(0.025, 0.16, 0.74, '#eef1f0', BAR.x + x, 0.37, BAR.z + 0.85); collide(BAR.x + x, BAR.z + 0.85, 0.36, 0.36); }
+  for (const { x, z } of LOUNGERS) {
+    deck.soft(0.7, 0.1, 1.35, 0.04, '#fbf6ea', x, 0.4, z + 0.3).soft(0.7, 0.1, 0.85, 0.04, '#fbf6ea', x, 0.65, z - 0.62, 0.75, 0, 0).soft(0.4, 0.09, 0.22, 0.04, '#3fb8af', x, 0.86, z - 0.77, 0.75, 0, 0);
+    for (const side of [-1, 1]) deck.box(0.05, 0.05, 1.9, WOOD, x + side * 0.33, 0.32, z).box(0.05, 0.32, 0.05, WOOD, x + side * 0.33, 0.16, z + 0.85).box(0.05, 0.32, 0.05, WOOD, x + side * 0.33, 0.16, z - 0.7);
+    collide(x, z, 0.75, 1.95);
+  }
+  for (const [x, color] of [[10.4, '#e2557a'], [12.8, '#3fb8af']]) {
+    deck.tube(0.025, 0.025, 2.4, '#eef1f0', x, 1.2, 14.9).tube(0.24, 0.28, 0.08, '#8296a5', x, 0.04, 14.9).add(new THREE.ConeGeometry(1.25, 0.4, 8), color, x, 2.5, 14.9);
+    collide(x, 14.9, 0.3, 0.3);
+  }
+  for (const [px, pz] of [[19.3, 17.3], [6.8, 17.3], [19.4, 9.7]]) {
+    deck.tube(0.3, 0.22, 0.5, '#e8dfd0', px, 0.25, pz).tube(0.06, 0.09, 1.9, '#8a6a48', px, 1.4, pz);
+    for (let i = 0; i < 9; i++) deck.add(new THREE.SphereGeometry(1, 8, 6).scale(0.11, 0.62, 0.02).translate(0, 0.55, 0).rotateX(1 + (i % 3) * 0.3).rotateY(i * 0.7), i % 2 ? '#3f8f4c' : '#5aac58', px, 2.3, pz);
+    collide(px, pz, 0.6, 0.6);
+  }
+  for (const z of [9.6, 13.4]) for (let i = 0; i <= 28; i++) {
+    const sag = 2.95 - Math.sin((i / 28) * Math.PI) * 0.4;
+    bulbs.ball(0.035, 0.045, 0.035, i % 2 ? '#ffd9a0' : '#fff1cf', x1 + 0.2 + i * 0.48, sag, z);
+  }
+  for (const z of [9.6, 13.4]) deck.tube(0.03, 0.03, 3, '#eef1f0', x2 - 0.1, 1.5, z);
+  const deckMesh = add(deck.mesh(), 0, 0, 0);
+  deckMesh.castShadow = deckMesh.receiveShadow = true;
+  add(bulbs.mesh(glow), 0, 0, 0);
+  add(glass.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.18, roughness: 0.05, depthWrite: false })), 0, 0, 0);
 
   const shell = add(walls.mesh(), 0, 0, 0);
   shell.receiveShadow = true;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Kit, solid } from './kit.js';
-import { blocked, colliders } from './office.js';
+import { blocked, colliders, onTerrace, TERRACE } from './office.js';
 import { rig } from './people.js';
 
 // --- Cats ---
@@ -93,6 +93,37 @@ class Cat {
     mix(b.br.rotation, 'x', this.mood === 'walk' ? -pose.back : pose.back);
   }
 }
+// A voice gliding from "mi" to "a" to "ou".
+export function meow(audio, volume, pitch) {
+  const at = audio.currentTime;
+  const voice = new OscillatorNode(audio, { type: 'sawtooth', frequency: 430 * pitch });
+  const mouth = new BiquadFilterNode(audio, { type: 'bandpass', Q: 2.2, frequency: 2400 });
+  const gain = new GainNode(audio, { gain: 0 });
+  for (const [t, tone, vowel, level] of [[0.08, 640, 2400, 0.7], [0.22, 780, 1400, 1], [0.42, 690, 1100, 0.8], [0.7, 400, 650, 0]]) {
+    voice.frequency.linearRampToValueAtTime(tone * pitch, at + t);
+    mouth.frequency.linearRampToValueAtTime(vowel, at + t);
+    gain.gain.linearRampToValueAtTime(level * volume, at + t);
+  }
+  voice.connect(mouth).connect(gain).connect(audio.destination);
+  voice.start();
+  voice.stop(at + 0.75);
+}
+// Soft noise chopped 25 times a second, louder and quieter as the cat breathes.
+export function purr(audio, volume, seconds) {
+  const at = audio.currentTime;
+  const buffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = new AudioBufferSourceNode(audio, { buffer, loop: true });
+  const throat = new OscillatorNode(audio, { type: 'sawtooth', frequency: 25 });
+  const chop = new GainNode(audio, { gain: 0.5 });
+  const breath = new GainNode(audio, { gain: 0 });
+  throat.connect(new GainNode(audio, { gain: 0.5 })).connect(chop.gain);
+  for (let t = 0.6, i = 0; t < seconds; t += 0.6, i++) breath.gain.linearRampToValueAtTime(volume * (i % 2 ? 0.55 : 1), at + t);
+  breath.gain.linearRampToValueAtTime(0, at + seconds);
+  source.connect(new BiquadFilterNode(audio, { type: 'lowpass', frequency: 420 })).connect(chop).connect(breath).connect(audio.destination);
+  for (const node of [source, throat]) { node.start(); node.stop(at + seconds); }
+}
 export const createCats = (scene) => COATS.map((coat, i) => { const cat = new Cat(coat, i); scene.add(cat.mesh); return cat; });
 
 // --- Spray paint: the oldest spots are reused once the limit is reached ---
@@ -153,7 +184,8 @@ export function createRockets(scene, onBlast) {
   const blasts = [];
   const shape = rocketKit().geometry();
   const chip = new THREE.BoxGeometry(0.07, 0.07, 0.07);
-  const gone = ({ x, y, z }) => y < 0.05 || y > 3.15 || Math.abs(x) > 40 || Math.abs(z) > 40 || colliders.some((c) => (c.tall || y < 1.2) && x > c.x1 && x < c.x2 && z > c.z1 && z < c.z2);
+  const SEA = -5;
+  const gone = ({ x, y, z }) => y < (x > TERRACE.x2 || z > TERRACE.z2 ? SEA : 0.05) || y > (onTerrace({ x, z }) ? 30 : 3.15) || Math.abs(x) > 40 || Math.abs(z) > 40 || colliders.some((c) => (c.tall || y < 1.2) && x > c.x1 && x < c.x2 && z > c.z1 && z < c.z2);
 
   function explode(point) {
     const group = new THREE.Group();
@@ -231,3 +263,88 @@ const solidChips = ['#c98f5a', '#2f5b86', '#e4e9ea', '#14181d'].map((color) => n
 
 export const bazookaKit = () => new Kit().tube(0.06, 0.06, 0.95, '#5c6b45', 0, 0, 0, Math.PI / 2, 0, 0).tube(0.058, 0.085, 0.12, '#47543a', 0, 0, -0.52, Math.PI / 2, 0, 0).tube(0.09, 0.06, 0.14, '#47543a', 0, 0, 0.52, Math.PI / 2, 0, 0).tube(0.05, 0.05, 0.002, '#0a0a0a', 0, 0, -0.581, Math.PI / 2, 0, 0).soft(0.035, 0.12, 0.05, 0.01, '#22272c', 0, -0.11, 0.02).soft(0.035, 0.1, 0.05, 0.01, '#22272c', 0, -0.1, -0.2).box(0.02, 0.07, 0.1, '#22272c', -0.07, 0.05, -0.1).ring(0.062, 0.008, '#e98b4a', 0, 0, -0.3).ring(0.062, 0.008, '#e98b4a', 0, 0, 0.25);
 export const sprayKit = () => new Kit().tube(0.032, 0.032, 0.15, '#dfe5e6', 0, 0.075, 0).tube(0.0325, 0.0325, 0.07, '#ff4fa3', 0, 0.07, 0).tube(0.018, 0.031, 0.02, '#aeb8bb', 0, 0.16, 0).tube(0.011, 0.011, 0.025, '#ffffff', 0, 0.182, 0);
+
+// --- Sea and sky: one sphere drawn behind everything, coloured by the direction of the view ---
+export function createSea(scene) {
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms: { time: { value: 0 } },
+    vertexShader: `
+      varying vec3 way;
+      void main() {
+        way = position;
+        gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww;
+      }`,
+    fragmentShader: `
+      uniform float time;
+      varying vec3 way;
+      const vec3 SUN = normalize(vec3(0.5, 0.17, 0.85));
+      float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(127.1, 311.7))) * 43758.5); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      float cloud(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1) * 0.3 + noise(p * 4.3) * 0.15; }
+      vec3 sky(vec3 d) {
+        float glow = pow(max(dot(d, SUN), 0.0), 5.0);
+        vec3 low = mix(vec3(0.72, 0.62, 0.6), vec3(1.0, 0.56, 0.24), glow);
+        return mix(low, vec3(0.1, 0.27, 0.55), smoothstep(0.0, 0.5, d.y));
+      }
+      float swell(vec2 p) { return noise(p * vec2(0.25, 0.5) + time * 0.35) * 0.6 + noise(p * vec2(0.9, 1.4) - time * 0.6) * 0.3 + noise(p * 3.1 + time) * 0.12; }
+      void main() {
+        vec3 d = normalize(way);
+        vec3 color;
+        if (d.y > 0.0) {
+          color = sky(d);
+          float c = smoothstep(0.52, 0.8, cloud(d.xz / (d.y + 0.12) * 1.3 + time * 0.006));
+          color = mix(color, vec3(1.0, 0.72, 0.58), c * 0.65 * smoothstep(0.02, 0.2, d.y));
+          color += vec3(1.0, 0.75, 0.4) * smoothstep(0.9988, 0.9993, dot(d, SUN)) + vec3(0.5, 0.25, 0.08) * pow(max(dot(d, SUN), 0.0), 60.0);
+        } else {
+          float far = 6.6 / max(-d.y, 0.002);
+          vec2 p = d.xz * far + cameraPosition.xz;
+          float calm = exp(-far * 0.012);
+          float h = swell(p);
+          vec2 slope = vec2(swell(p + vec2(0.15, 0.0)) - h, swell(p + vec2(0.0, 0.15)) - h) * (0.25 + calm);
+          vec3 n = normalize(vec3(-slope.x, 0.3, -slope.y));
+          vec3 r = reflect(d, n);
+          r.y = abs(r.y);
+          float shine = 0.06 + 0.75 * pow(1.0 - max(dot(-d, n), 0.0), 4.0);
+          color = mix(mix(vec3(0.0, 0.1, 0.17), vec3(0.02, 0.3, 0.34), h), sky(r), shine);
+          color += vec3(1.0, 0.62, 0.3) * pow(max(dot(r, SUN), 0.0), 180.0) * 1.6;
+          color += smoothstep(0.76, 0.92, h) * calm * 0.25;
+          color = mix(color, sky(vec3(d.x, 0.0, d.z)), smoothstep(300.0, 3000.0, far) * 0.6);
+        }
+        gl_FragColor = vec4(color, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  mesh.raycast = () => {};
+  scene.add(mesh);
+  return (time) => { material.uniforms.time.value = time; };
+}
+
+// --- Drinks: a glass that empties sip after sip ---
+export const DRINKS = [['Mojito', '#a9d67a'], ['Spritz', '#ff7a2a'], ['Rosé', '#f59aa2'], ['Whisky', '#b5651d']];
+export const SIPS = 5;
+export function createGlass() {
+  const glass = new Kit().tube(0.036, 0.03, 0.13, '#e6f5f8', 0, 0.065, 0).mesh(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false }));
+  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.027, 0.105, 16).translate(0, 0.0525, 0), new THREE.MeshStandardMaterial({ roughness: 0.3 }));
+  liquid.position.y = 0.006;
+  const straw = new Kit().tube(0.004, 0.004, 0.19, '#e2557a', 0.012, 0.11, 0, 0, 0, -0.16).tube(0.022, 0.022, 0.005, '#b8d95a', -0.033, 0.13, 0, Math.PI / 2, 0, 0).mesh();
+  const mesh = new THREE.Group();
+  mesh.add(liquid, straw, glass);
+  return {
+    mesh,
+    show(color, sips) {
+      liquid.material.color.set(color);
+      liquid.visible = sips > 0;
+      liquid.scale.y = Math.max(0.01, sips / SIPS);
+    },
+  };
+}

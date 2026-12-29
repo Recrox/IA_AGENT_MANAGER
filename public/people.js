@@ -76,6 +76,9 @@ function body(seed, outfit) {
   return k.skinned();
 }
 
+// Beats per second of the terrace music, so the dancers follow it.
+export const BEAT = 118 / 60;
+
 const HURT = ['Hé ! Arrête !', 'Aïe ! Ça va pas, non ?', "J'appelle les RH !", 'Je bosse, là !', 'Doucement, patron !'];
 
 export class Person {
@@ -176,6 +179,15 @@ export class Person {
     } else if (status === 'massage') {
       const press = Math.sin(t * 2.2) * 0.18;
       Object.assign(pose, { y: 0.92, lean: -0.22 + press * 0.3, nod: -0.3, look: Math.sin(t * 0.5) * 0.1, arm: [0.75 + press, 0.75 - press], fore: [0.65, 0.65], leg: [0, 0], shin: [0, 0] });
+    } else if (status === 'dance') {
+      const swing = Math.sin(time * BEAT * Math.PI);
+      const lift = [Math.max(0, swing), Math.max(0, -swing)];
+      const [arm, fore] = [
+        [[2.6 + swing * 0.3, 2.6 - swing * 0.3], [0.5, 0.5]],
+        [[0.5 + swing * 0.7, 0.5 - swing * 0.7], [1.4, 1.4]],
+        [[0.4 - swing * 0.3, 2.7 + swing * 0.35], [1.2, 0.3]],
+      ][this.phase % 3];
+      Object.assign(pose, { y: 0.9 + Math.abs(swing) * 0.03, lean: swing * 0.06, look: swing * 0.25, nod: -Math.abs(swing) * 0.12, arm, fore, leg: lift.map((l) => l * 0.5), shin: lift.map((l) => -l * 0.9) });
     } else if (status === 'working') {
       const typing = [Math.sin(t * 17) * 0.05, Math.sin(t * 19 + 1) * 0.05];
       Object.assign(pose, { lean: -0.08, look: Math.sin(t * 0.4) * 0.12, nod: -0.08 + Math.sin(t * 0.9) * 0.04, fore: [1.1 + typing[0], 1.1 + typing[1]] });

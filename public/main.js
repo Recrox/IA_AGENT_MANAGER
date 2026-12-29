@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Kit, Panel } from './kit.js';
-import { buildOffice, deskPlace, drawDeskSign, drawLicense, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, DESKS, MASSAGE, SEATS, STATUS } from './office.js';
-import { Person } from './people.js';
-import { bazookaKit, CAT_LINES, createCats, createPaint, createRockets, PAINTS, sprayKit } from './fun.js';
+import { buildOffice, deskPlace, drawDeskSign, drawLicense, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, onTerrace, BAR, DESKS, LOUNGERS, MASSAGE, SEATS, STATUS } from './office.js';
+import { BEAT, Person } from './people.js';
+import { bazookaKit, CAT_LINES, createCats, createGlass, createPaint, createRockets, createSea, DRINKS, meow, PAINTS, purr, SIPS, sprayKit } from './fun.js';
 import { $, address, api, createUi, useDemo, element, sentence, MODES } from './ui.js';
 
 const agents = new Map();
@@ -111,7 +111,7 @@ async function readLicense() {
   return license;
 }
 // Kept fresh only while someone is there to read it.
-setInterval(() => { if (chosen && player.z > 9 && !document.hidden && Date.now() - new Date(license?.date ?? 0) > 60_000) readLicense(); }, 3000);
+setInterval(() => { if (chosen && player.z > 9 && !onTerrace(player) && !document.hidden && Date.now() - new Date(license?.date ?? 0) > 60_000) readLicense(); }, 3000);
 
 // Screens are repainted at most four times per second, and only when something changed.
 const dirty = new Set();
@@ -188,6 +188,41 @@ function thud(length, tone, volume) {
   source.start();
 }
 
+// Cats are heard within 9 metres, softer from afar and through walls.
+function catSound(cat, purring) {
+  const distance = Math.hypot(cat.x - player.x, cat.z - player.z);
+  if (muted || distance > 9) return;
+  audio ??= new AudioContext();
+  const volume = (1 - distance / 9) ** 2 * (blocked(cat.x, cat.z, player.x, player.z) ? 0.3 : 1);
+  if (purring) purr(audio, volume * 1.2, 3.6);
+  else meow(audio, volume * 0.35, 0.85 + (cat.phase % 5) * 0.09);
+}
+
+// Terrace music, written note by note a little ahead of time.
+let nextNote = 0;
+let step = 0;
+function note(at, type, from, to, length, volume) {
+  const oscillator = new OscillatorNode(audio, { type, frequency: from });
+  oscillator.frequency.exponentialRampToValueAtTime(to, at + length);
+  const gain = new GainNode(audio, { gain: 0 });
+  gain.gain.setValueAtTime(volume, at);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + length);
+  oscillator.connect(gain).connect(audio.destination);
+  oscillator.start(at);
+  oscillator.stop(at + length);
+}
+function music() {
+  if (muted || !locked() || !onTerrace(player)) return;
+  audio ??= new AudioContext();
+  nextNote = Math.max(nextNote, audio.currentTime + 0.03);
+  for (; nextNote < audio.currentTime + 0.15; nextNote += 0.25 / BEAT, step++) {
+    const root = [220, 174.6, 261.6, 196][Math.floor(step / 16) % 4];
+    if (step % 4 === 0) note(nextNote, 'sine', 140, 45, 0.22, 0.4);
+    if (step % 4 === 2) note(nextNote, 'triangle', root / 2, root / 2, 0.2, 0.22);
+    if ([0, 3, 6, 8, 11, 14].includes(step % 16)) { const high = root * [1, 1.5, 2, 1.5][step % 4] * 2; note(nextNote, 'triangle', high, high, 0.25, 0.07); }
+  }
+}
+
 // --- Weapons ---
 const GLOVE = '#2a3138';
 function hand(kit, x, y, z) {
@@ -201,7 +236,11 @@ const WEAPONS = {
   pistol: { label: 'Pistolet', range: 30, aim: 0.985, force: 2, delay: 0.4, mesh: hand(new Kit(), 0.2, -0.22, -0.42).mesh(), sound: [0.45, 3200, 0.7] },
   bazooka: { label: 'Bazooka', delay: 1.1, mesh: hand(new Kit(), 0.27, -0.33, -0.48).mesh(), sound: [0.5, 900, 0.9] },
   spray: { label: 'Spray, R change la couleur', delay: 0.03, mesh: hand(new Kit(), 0.2, -0.15, -0.42).mesh(), sound: [0.07, 7000, 0.1] },
+  drink: { label: 'Verre', delay: 1.3, mesh: hand(new Kit(), 0.17, -0.23, -0.42).mesh() },
 };
+const glass = createGlass();
+glass.mesh.position.set(0.17, -0.225, -0.48);
+WEAPONS.drink.mesh.add(glass.mesh);
 const bazooka = bazookaKit().mesh();
 bazooka.position.set(0.27, -0.21, -0.5);
 bazooka.scale.setScalar(0.8);
@@ -256,6 +295,39 @@ function changePaint() {
 const masseuse = new Person({ id: 'nadia', desk: 0 }, { seed: 16384 + 40, skin: '#d9a57c', hair: '#3b2417', top: '#f4f7f6', pants: '#8fc7bd' });
 masseuse.sit({ x: MASSAGE.x, z: MASSAGE.z - 1.42 }, Math.PI);
 scene.add(masseuse.mesh);
+// The terrace crew: a barman and dancers in summer clothes.
+const CREW = [
+  { x: BAR.x, z: 9.85, turn: Math.PI, seed: 4 + 16 * 64, skin: '#a86f48', hair: '#1c1613', top: '#f4f7f6', pants: '#1f2733' },
+  { x: 9.5, z: 10.4, turn: 2.6, seed: 4 + 16384, skin: '#d9a57c', hair: '#3b2417', top: '#f2c14e', pants: '#e8e4da' },
+  { x: 11.9, z: 10.3, turn: -2.7, seed: 4 + 16384 * 3 + 1024, skin: '#7a4a2e', hair: '#1c1613', top: '#3fb8af', pants: '#e8dcc0' },
+  { x: 9.7, z: 12.2, turn: 1.2, seed: 4 + 16384 * 2 + 32, skin: '#f0c8a4', hair: '#b98544', top: '#e2557a', pants: '#5b8fc7' },
+  { x: 11.8, z: 12.1, turn: -1.1, seed: 4 + 16384 * 5 + 16, skin: '#eab98f', hair: '#7c2f1c', top: '#ff8a5c', pants: '#f4f7f6' },
+].map(({ x, z, turn, ...outfit }, i) => {
+  const person = new Person({ id: `terrasse-${i}`, desk: 0 }, outfit);
+  person.sit({ x, z }, turn);
+  scene.add(person.mesh);
+  return { person, turn };
+});
+const drawSea = createSea(scene);
+let lounge = null;
+let served = -1;
+let sips = 0;
+let tipsy = 0;
+function serve() {
+  served = (served + 1) % DRINKS.length;
+  const [name, color] = DRINKS[served];
+  sips = SIPS;
+  WEAPONS.drink.label = `${name}, clic pour boire`;
+  glass.show(color, sips);
+  equip('drink');
+  speak({ name: 'Marco' }, `Et un ${name}, un ! Santé, patron.`, CREW[0].person);
+}
+function lieDown(place) {
+  lounge = place;
+  keys.clear();
+  Object.assign(player, { x: place.x + 0.95, z: place.z, yaw: Math.PI, pitch: -0.03 });
+}
+
 let rest = 0;
 function massage() {
   rest = 9;
@@ -266,6 +338,12 @@ function massage() {
 function strike() {
   if (swing > 0 || rest > 0) return;
   swing = weapon.delay;
+  if (weapon === WEAPONS.drink) {
+    if (!sips) return ui.notify('Verre vide. Marco vous ressert au bar.');
+    glass.show(DRINKS[served][1], --sips);
+    tipsy = Math.min(1, tipsy + 0.12);
+    return;
+  }
   if (weapon === WEAPONS.bazooka) { thud(...weapon.sound); return rockets.fire(camera.position, forward); }
   if (weapon === WEAPONS.spray) {
     if (Math.random() < 0.4) thud(...weapon.sound);
@@ -293,6 +371,7 @@ function walk(dt) {
   const ahead = keys.has('KeyW') + keys.has('ArrowUp') - keys.has('KeyS') - keys.has('ArrowDown');
   const side = keys.has('KeyD') + keys.has('ArrowRight') - keys.has('KeyA') - keys.has('ArrowLeft');
   if (!ahead && !side) return;
+  lounge = null;
   const step = ((keys.has('ShiftLeft') ? 6.5 : 3.6) * dt) / Math.hypot(ahead, side);
   const [sin, cos] = [Math.sin(player.yaw), Math.cos(player.yaw)];
   const x = player.x + (-sin * ahead + cos * side) * step;
@@ -324,7 +403,15 @@ function things() {
     { x: 22.6, y: 1.3, z: -2, range: 2.6, title: 'Bazooka', keys: [['E', 'Prendre']], e: () => equip('bazooka') },
     { x: 22.3, y: 1, z: 0, range: 2.6, title: 'Spray de peinture', keys: [['E', 'Prendre']], e: () => equip('spray') },
     { x: masseuse.x, y: 1.3, z: masseuse.z, range: 3.4, title: 'Nadia / Masseuse', keys: [['E', 'Se faire masser']], e: massage },
-    ...cats.map((cat) => ({ x: cat.x, y: 0.25, z: cat.z, range: 2.6, title: `${cat.name}, chat de bureau`, keys: [['E', 'Caresser']], e: () => { cat.pet(); speak(cat, CAT_LINES[Math.floor(Math.random() * CAT_LINES.length)], null); } })),
+    { x: BAR.x, y: 1.3, z: 9.95, range: 2.8, title: 'Marco / Barman', note: `Ensuite : ${DRINKS[(served + 1) % DRINKS.length][0]}`, keys: [['E', 'Prendre un verre']], e: serve },
+    ...LOUNGERS.filter((place) => place !== lounge).map((place) => ({ x: place.x, y: 0.5, z: place.z, range: 2.6, title: 'Transat', keys: [['E', "S'allonger face à la mer"]], e: () => lieDown(place) })),
+    ...cats.map((cat) => ({ x: cat.x, y: 0.25, z: cat.z, range: 2.6, title: `${cat.name}, chat de bureau`, keys: [['E', 'Caresser']], e: () => {
+      const line = CAT_LINES[Math.floor(Math.random() * CAT_LINES.length)];
+      cat.pet();
+      speak(cat, line, null);
+      catSound(cat, true);
+      if (!line.startsWith('Prr')) catSound(cat, false);
+    } })),
   ];
   for (const x of [3.6, 0, -3.6]) list.push({ x, y: 1.9, z: 17.8, range: 5, title: 'Licence Claude', note: license ? license.limits.map((l) => `${l.name} : ${Math.round(l.used)} % utilisés`).join(', ') : licenseError, keys: [['E', 'Voir le détail']], e: () => overlay(() => ui.license(readLicense)) });
   for (const { place, index } of desks) {
@@ -590,7 +677,7 @@ addEventListener('keydown', (event) => {
   if (event.key === 'Tab') overlay(ui.directory);
   else if (/^(Digit|Numpad)0$/.test(event.code)) equip('fists');
   else if (key === 'r' && weapon === WEAPONS.spray) changePaint();
-  else if (key === 'm') { muted = !muted; speechSynthesis.cancel(); ui.notify(muted ? 'Son coupé' : 'Son activé'); }
+  else if (key === 'm') { muted = !muted; speechSynthesis.cancel(); audio?.[muted ? 'suspend' : 'resume'](); ui.notify(muted ? 'Son coupé' : 'Son activé'); }
   else if (['e', 'f', 'c', 'l'].includes(key)) focus?.[key]?.();
 });
 addEventListener('keyup', (event) => {
@@ -669,13 +756,25 @@ function frame(now) {
   if (spraying && locked() && !talk && weapon === WEAPONS.spray) strike();
   camera.position.set(player.x, 1.66 + Math.sin(player.bob) * 0.018, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
+  if (lounge) camera.position.set(lounge.x, 1.2, lounge.z - 0.6);
   if (rest > 0) {
     camera.position.set(MASSAGE.x, 1.02 + Math.sin(time * 2.2) * 0.012, MASSAGE.z - 0.35);
     camera.rotation.set(0.5 + Math.sin(time * 0.6) * 0.05, Math.sin(time * 0.4) * 0.08, 0);
   }
   shake = Math.max(0, shake - dt);
-  camera.rotation.z = Math.sin(time * 70) * shake * 0.05;
-  for (const cat of cats) cat.update(dt, time);
+  tipsy = Math.max(0, tipsy - dt / 90);
+  camera.rotation.z = Math.sin(time * 70) * shake * 0.05 + Math.sin(time * 1.1) * tipsy * 0.05;
+  drawSea(time);
+  music();
+  for (const { person, turn } of CREW) {
+    person.mesh.rotation.y = turn + Math.sin(time * 0.6 + person.phase) * 0.3;
+    person.update(dt, time, 'dance');
+  }
+  for (const cat of cats) {
+    cat.update(dt, time);
+    // About once every 40 seconds per cat; a sleeping cat only purrs.
+    if (locked() && Math.random() < dt / 40) catSound(cat, cat.mood === 'sleep' || Math.random() < 0.3);
+  }
   masseuse.update(dt, time, 'massage');
   rockets.update(dt, [...people.values()]);
   camera.getWorldDirection(forward);
@@ -689,6 +788,10 @@ function frame(now) {
   weapon.mesh.visible = !talk && rest <= 0 && (weapon !== WEAPONS.fists || swing > 0);
   weapon.mesh.position.set(0, Math.sin(player.bob) * 0.006, weapon === WEAPONS.pistol || weapon === WEAPONS.bazooka ? push * 0.05 : weapon === WEAPONS.spray ? 0 : -push * 0.18);
   weapon.mesh.rotation.set(weapon === WEAPONS.bat ? -push * 0.9 : weapon === WEAPONS.pistol ? push * 0.12 : 0, weapon === WEAPONS.bat ? push * 0.5 : 0, 0);
+  if (weapon === WEAPONS.drink) {
+    weapon.mesh.position.set(-push * 0.13, 0, push * 0.1);
+    weapon.mesh.rotation.set(push * 0.3, 0, 0);
+  }
   showPrompt();
   renderer.render(scene, camera);
 

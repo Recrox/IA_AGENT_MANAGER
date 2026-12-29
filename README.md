@@ -75,7 +75,8 @@ Faites `git pull` avant de reprendre le travail, car la release ajoute un commit
 > - *Salle de réunion* : un pupitre « Convoquer une réunion », une table, quatre places, un écran.
 > - *Armurerie* : une batte, un pistolet, un bazooka et un spray de peinture, en plus des poings.
 > - *Massage* : une masseuse, une table et des bougies, pour souffler pendant que les agents travaillent.
-> - *Des chats* se promènent, s'assoient, dorment, et s'enfuient aux explosions.
+> - *Terrasse* : vue sur la mer au couchant, un bar qui sert des cocktails, des transats, de la musique et une piste de danse.
+> - *Des chats* se promènent, s'assoient, dorment, miaulent, ronronnent quand on les caresse, et s'enfuient aux explosions.
 > - *Studio* : un grand écran par projet pour lancer le jeu ou le site.
 > - *Licence* : l'abonnement Claude, ce qu'il reste de chaque limite et les tokens consommés par l'équipe.
 >
