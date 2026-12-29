@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.1](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.3.0...v1.3.1) (2026-12-29)
+
+### Bug Fixes
+
+* la page reste accordée au serveur pendant une mise à jour ([e8bcade](https://github.com/Recrox/IA_AGENT_MANAGER/commit/e8bcadee5d49b97a685a0d8e58c398766f52f4a3))
+
 # [1.3.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.2.0...v1.3.0) (2026-12-29)
 
 ### Features
