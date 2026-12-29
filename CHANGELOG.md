@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.5.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.4.0...v1.5.0) (2026-12-29)
+
+### Features
+
+* terrasse vue mer avec bar, transats et piste de danse, miaulements et ronronnements ([939190a](https://github.com/Recrox/IA_AGENT_MANAGER/commit/939190ab9cf023ceb6e3f00c8a302fc3776ee70c))
+
 # [1.4.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.3.1...v1.4.0) (2026-12-29)
 
 ### Features
