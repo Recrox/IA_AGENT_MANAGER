@@ -156,6 +156,20 @@ export function createUi({ agents, projects, visit, fired }) {
     }
   };
 
+  // --- Licence ---
+  async function license(read) {
+    const show = async () => {
+      $('#license button').disabled = true;
+      const data = await read();
+      $('#license button').disabled = false;
+      $('#license pre').textContent = data?.details || 'Aucun détail disponible.';
+    };
+    $('#license button').onclick = show;
+    $('#license pre').textContent = 'Lecture en cours…';
+    $('#license').showModal();
+    await show();
+  }
+
   let timer;
   function notify(message, sticky) {
     clearTimeout(timer);
@@ -168,7 +182,7 @@ export function createUi({ agents, projects, visit, fired }) {
   for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
 
   return {
-    inspect: (agent) => attempt(inspect(agent)), directory, hire, notify, attempt,
+    inspect: (agent) => attempt(inspect(agent)), directory, hire, license, notify, attempt,
     get open() { return Boolean($('dialog[open]')); },
     refresh(agent) {
       if (dialogs.directory.open) drawDirectory();

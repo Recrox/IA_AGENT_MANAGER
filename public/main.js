@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Kit, Panel } from './kit.js';
-import { buildOffice, deskPlace, drawDeskSign, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, SEATS, STATUS } from './office.js';
+import { buildOffice, deskPlace, drawDeskSign, drawLicense, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, SEATS, STATUS } from './office.js';
 import { Person } from './people.js';
 import { $, api, createUi, element, sentence, MODES } from './ui.js';
 
@@ -25,11 +25,11 @@ scene.environmentIntensity = 0.55;
 generator.dispose();
 scene.add(new THREE.HemisphereLight('#eaf4ff', '#2b57a0', 0.7));
 const sun = new THREE.DirectionalLight('#ffffff', 1.5);
-sun.position.set(2.5, 20, -3);
-sun.target.position.set(-1, 0, -6);
+sun.position.set(2.5, 20, 1.5);
+sun.target.position.set(-1, 0, -1.5);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 18, bottom: -18, near: 1, far: 40 });
+Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 23, bottom: -23, near: 1, far: 40 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
@@ -101,12 +101,27 @@ function paintProjects() {
   });
 }
 
+// --- Licence ---
+let license = null;
+let licenseError = '';
+function paintLicense() {
+  const pictures = drawLicense(license, licenseError, [...agents.values()]);
+  office.licenseScreens.forEach((screen, i) => screen.paint(pictures[i]));
+}
+async function readLicense() {
+  try { [license, licenseError] = [await api('GET', 'license'), '']; } catch (error) { licenseError = error.message; }
+  if (office) paintLicense();
+  return license;
+}
+// Kept fresh only while someone is there to read it.
+setInterval(() => { if (player.z > 9 && !document.hidden && Date.now() - new Date(license?.date ?? 0) > 60_000) readLicense(); }, 3000);
+
 // Screens are repainted at most four times per second, and only when something changed.
 const dirty = new Set();
 let projectsDirty = false;
 setInterval(() => {
   for (const id of dirty) if (agents.has(id)) paintDesk(agents.get(id));
-  if (dirty.size || projectsDirty) { paintProjects(); paintMeeting(); }
+  if (dirty.size || projectsDirty) { paintProjects(); paintMeeting(); paintLicense(); }
   dirty.clear();
   projectsDirty = false;
 }, 250);
@@ -254,6 +269,7 @@ function things() {
     { x: 22.6, y: 1.4, z: -1.6, range: 2.6, title: 'Batte de baseball', keys: [['E', 'Prendre']], e: () => equip('bat') },
     { x: 22.6, y: 1.5, z: 1.6, range: 2.6, title: 'Pistolet', keys: [['E', 'Prendre']], e: () => equip('pistol') },
   ];
+  for (const x of [3.6, 0, -3.6]) list.push({ x, y: 1.9, z: 17.8, range: 5, title: 'Licence Claude', note: license ? license.limits.map((l) => `${l.name} : ${Math.round(l.left)} % restants`).join(', ') : licenseError, keys: [['E', 'Voir le détail']], e: () => overlay(() => ui.license(readLicense)) });
   for (const { place, index } of desks) {
     if (![...agents.values()].some((a) => a.desk === index)) list.push({ x: place.x, y: 1.1, z: place.z + Math.cos(place.turn) * 0.3, range: 2.4, title: 'Poste libre', keys: [['E', 'Recruter un agent']], e: () => overlay(() => ui.hire(index)) });
   }
@@ -408,7 +424,8 @@ addEventListener('keydown', (event) => {
   if (event.target.matches('input, textarea, select')) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
-  if ($('#inspect').open && key === 'e' && !event.repeat) { event.preventDefault(); return $('#inspect').close(); }
+  const reading = $('#inspect[open], #license[open]');
+  if (reading && key === 'e' && !event.repeat) { event.preventDefault(); return reading.close(); }
   if ($('#directory').open && event.key === 'Tab' && !event.repeat && !event.target.closest('td, header')) { event.preventDefault(); return $('#directory').close(); }
   if (ui.open || !locked()) return;
   if (event.key === 'Tab') event.preventDefault();
@@ -469,6 +486,7 @@ events.addEventListener('state', ({ data }) => {
   for (const id of [...agents.keys()]) if (!state.agents.some((a) => a.id === id)) remove(id);
   state.agents.forEach(update);
   projectsDirty = true;
+  readLicense();
 });
 events.addEventListener('agent', ({ data }) => update(JSON.parse(data)));
 events.addEventListener('fired', ({ data }) => remove(JSON.parse(data).id));

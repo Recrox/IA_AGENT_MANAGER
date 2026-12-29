@@ -166,8 +166,10 @@ export function buildOffice(scene, desks) {
   room(-7, 7, -21, -9, carpet('#17436f', true));
   room(13, 23, -6, 6, carpet('#a9b4b6'));
   room(-25, -13, -6, 6, carpet('#1750a6'));
+  room(-6, 6, 9, 18, carpet('#17436f', true));
 
-  wall(-13, 9, 13, 9);
+  doorway(-13, 9, 13, 9);
+  wall(-6, 9, -6, 18); wall(6, 9, 6, 18); wall(-6, 18, 6, 18);
   doorway(-13, -9, 13, -9);
   doorway(-13, -9, -13, 9);
   doorway(13, -9, 13, 9);
@@ -176,12 +178,12 @@ export function buildOffice(scene, desks) {
   wall(-25, -6, -25, 6); wall(-25, -6, -13, -6); wall(-25, 6, -13, 6);
 
   // Door signs, on both sides
-  for (const [label, back, x, z, turn] of [['RÉUNION', 'BULLPEN', 0, -9, 0], ['ARMURERIE', 'BULLPEN', 13, 0, -Math.PI / 2], ['STUDIO', 'BULLPEN', -13, 0, Math.PI / 2]]) {
+  for (const [label, back, x, z, turn] of [['RÉUNION', 'BULLPEN', 0, -9, 0], ['ARMURERIE', 'BULLPEN', 13, 0, -Math.PI / 2], ['STUDIO', 'BULLPEN', -13, 0, Math.PI / 2], ['LICENCE', 'BULLPEN', 0, 9, Math.PI]]) {
     const [nx, nz] = [Math.sin(turn) * 0.11, Math.cos(turn) * 0.11];
     add(new Panel(2.2, 0.42, 512, sign(label)), x + nx, 2.78, z + nz, turn);
     add(new Panel(2.2, 0.42, 512, sign(back)), x - nx, 2.78, z - nz, turn + Math.PI);
   }
-  add(new Panel(3.6, 0.7, 768, sign('BULLPEN')), 0, 2.3, 8.9, Math.PI);
+  add(new Panel(3.6, 0.7, 768, sign('BULLPEN')), 7, 2.3, 8.9, Math.PI);
 
   // Desks: one instanced mesh for all of them
   const spots = [...Array(desks).keys()].map(deskPlace);
@@ -214,6 +216,15 @@ export function buildOffice(scene, desks) {
   const meetingScreen = add(new Panel(3.4, 1.9, 1024), 0, 1.95, -20.88);
   const plates = SEATS.map((s, i) => add(new Panel(0.7, 0.17, 256, sign(`0${i + 1}`)), s.x, 0.73, -17.63));
 
+  // Licence room: three wall screens above a counter
+  const counter = add(new Kit().soft(10.6, 0.8, 0.5, 0.03, NAVY, 0, 0.4, 17.55).soft(10.7, 0.05, 0.58, 0.02, WOOD, 0, 0.82, 17.55).box(10.4, 0.04, 0.52, '#e98b4a', 0, 0.12, 17.55).mesh(), 0, 0, 0);
+  counter.castShadow = counter.receiveShadow = true;
+  collide(0, 17.55, 10.7, 0.6);
+  const licenseScreens = [3.6, 0, -3.6].map((x) => {
+    add(new Kit().soft(3.5, 2.14, 0.06, 0.02, NAVY, 0, 0, 0).mesh(), x, 1.98, 17.88);
+    return add(new Panel(3.36, 2, 1024), x, 1.98, 17.84, Math.PI);
+  });
+
   // Armory
   const armory = new Kit();
   armory.box(0.1, 2.2, 7, '#20303f', 22.86, 1.4, 0).box(0.12, 0.05, 7, '#e98b4a', 22.85, 2.45, 0).box(0.12, 0.05, 7, '#e98b4a', 22.85, 0.42, 0);
@@ -243,7 +254,7 @@ export function buildOffice(scene, desks) {
   add(cooler, 0, 0, 0);
   collide(-2.6, -8.6, 0.4, 0.4);
 
-  return { meetingScreen, plates };
+  return { meetingScreen, plates, licenseScreens };
 }
 
 export const nameplate = sign;
@@ -321,6 +332,76 @@ export const drawProject = (project, agents, image) => (ctx, w, h) => {
   ctx.fillText(`${agents.length} agent${agents.length > 1 ? 's' : ''}, ${busy} au travail`, w / 2, h * 0.93, w * 0.9);
   if (!image) { ctx.fillStyle = '#6f8791'; ctx.fillText('Pas encore de capture', w / 2, h * 0.5); }
 };
+
+const board = (title, draw) => (ctx, w, h) => {
+  ctx.fillStyle = '#0c1518';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#5fd9cb';
+  ctx.fillRect(0, 0, w, 84);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  const write = (value, x, y, size, color = '#f0f5f4', width = w - x - 48) => {
+    ctx.fillStyle = color;
+    ctx.font = `${size > 40 ? 600 : 400} ${size}px ${FONT}`;
+    ctx.fillText(value, x, y, width);
+  };
+  write(title, 48, 58, 46, '#0c1518');
+  draw(ctx, write, w, h);
+};
+const DIM = '#9fb2ba';
+const when = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+export const count = (value) => new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+
+// The three licence screens: subscription, what is left, what the team has used.
+export function drawLicense(license, error, agents) {
+  const waiting = (write) => write(error || 'Lecture en cours…', 48, 170, 34, error ? '#ef6b5b' : DIM);
+  const plan = !license?.loggedIn ? 'Non connecté' : license.plan ? `Claude ${license.plan[0].toUpperCase()}${license.plan.slice(1)}` : 'Clé API';
+  return [
+    board('Abonnement', (ctx, write) => {
+      if (!license) return waiting(write);
+      write(plan, 48, 190, 84);
+      if (!license.loggedIn) return write('Lancez « claude auth login » dans un terminal.', 48, 260, 34, DIM);
+      write('Organisation', 48, 280, 32, DIM);
+      write(license.organisation || 'Aucune', 48, 326, 42);
+      write('Connexion valable jusqu’au', 48, 408, 32, DIM);
+      write(license.loginExpiresAt ? when(license.loginExpiresAt) : 'Non précisé', 48, 454, 42);
+      write(`Relevé à ${new Date(license.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`, 48, 560, 28, DIM);
+    }),
+    board('Ce qu’il reste', (ctx, write, w) => {
+      if (!license) return waiting(write);
+      if (!license.limits.length) return write('Claude Code n’indique aucune limite pour ce compte.', 48, 170, 34, DIM);
+      // shortcut: the screen has room for three limits, the details sheet lists them all.
+      license.limits.slice(0, 3).forEach((limit, i) => {
+        const y = 150 + i * 168;
+        const color = limit.left <= 10 ? '#ef6b5b' : limit.left <= 30 ? '#f2a14a' : '#5fd9a0';
+        write(limit.name, 48, y, 36, '#f0f5f4', w - 340);
+        ctx.textAlign = 'right';
+        write(`${Math.round(limit.left)} %`, w - 48, y + 6, 60, color, 240);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#22363d';
+        ctx.fillRect(48, y + 22, w - 96, 30);
+        ctx.fillStyle = color;
+        ctx.fillRect(48, y + 22, ((w - 96) * limit.left) / 100, 30);
+        const reset = limit.resetsAt ? when(limit.resetsAt) : limit.resets;
+        write(reset ? `Remise à zéro : ${reset}` : 'Pas encore entamée', 48, y + 90, 28, DIM);
+      });
+    }),
+    board('Tokens de l’équipe', (ctx, write, w) => {
+      const total = (a) => a.tokens.input + a.tokens.cached + a.tokens.output;
+      const sum = (pick) => agents.reduce((value, a) => value + pick(a), 0);
+      write(count(sum(total)), 48, 190, 84);
+      write(`${count(sum((a) => a.tokens.input))} lus, ${count(sum((a) => a.tokens.cached))} relus du cache, ${count(sum((a) => a.tokens.output))} écrits`, 48, 240, 30, DIM);
+      [...agents].sort((a, b) => total(b) - total(a)).slice(0, 5).forEach((agent, i) => {
+        const y = 312 + i * 58;
+        write(agent.name, 48, y, 36, '#f0f5f4', 260);
+        write(agent.role, 320, y, 30, DIM, w - 620);
+        ctx.textAlign = 'right';
+        write(count(total(agent)), w - 48, y, 36, '#f0f5f4', 220);
+        ctx.textAlign = 'left';
+      });
+    }),
+  ];
+}
 
 export const drawDeskSign = (agent) => (ctx, w, h) => {
   ctx.fillStyle = '#101a28';

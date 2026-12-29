@@ -29,6 +29,13 @@ Pour visiter sans rien consommer, `npm run demo` ouvre le même bureau avec de f
 | Clic, `0` | Frapper, ranger l'arme |
 | `M` | Couper le son |
 
+## La salle Licence
+
+![La salle Licence, avec des données de démonstration](docs/licence.jpg)
+
+Derrière l'entrée, trois écrans : votre abonnement, ce qu'il reste sur la session de 5 heures et sur la semaine, et les tokens consommés par chaque agent.
+Anthropic ne communique que des pourcentages, pas un nombre de tokens restants. La lecture est gratuite et votre adresse e-mail n'est jamais affichée.
+
 ## Bon à savoir
 
 - **Coût.** Une consigne, « Revue de code » et « Challenger » lancent un vrai tour de Claude. « Progrès », « Blocages » et « Féliciter » ne consomment rien.
@@ -57,6 +64,7 @@ Faites `git pull` avant de reprendre le travail, car la release ajoute un commit
 > - *Salle de réunion* : un pupitre « Convoquer une réunion », une table, quatre places, un écran.
 > - *Armurerie* : une batte et un pistolet, en plus des poings.
 > - *Studio* : un grand écran par projet pour lancer le jeu ou le site.
+> - *Licence* : l'abonnement Claude, ce qu'il reste de chaque limite et les tokens consommés par l'équipe.
 >
 > **Les interactions.**
 > - `E` inspecter : captures d'écran, date, statut, `←`/`→` pour parcourir les rapports.

@@ -68,8 +68,10 @@ dd { margin: 0; }
 #full { max-height: 24vh; overflow: auto; padding: 18px 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 #directory { width: min(1080px, 94vw); }
-#directory header { display: flex; gap: 10px; margin-bottom: 18px; }
-#directory h2 { flex: 1; }
+#directory header, #license header { display: flex; gap: 10px; margin-bottom: 18px; }
+#directory h2, #license h2 { flex: 1; }
+#license { width: min(820px, 94vw); }
+#license pre { margin-top: 18px; white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.55 Consolas, monospace; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; color: var(--dim); font-weight: 400; font-size: 14px; }
 th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
