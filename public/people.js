@@ -17,9 +17,27 @@ const BONES = [
 
 const hash = (value) => [...value].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 
-function body(seed) {
+// A skinned mesh and its bones, each placed by its position in the standing model.
+export function rig(bones, geometry, sphere, look = material) {
+  const named = {};
+  const list = bones.map(([name]) => (named[name] = new THREE.Bone()));
+  bones.forEach(([, parent, x, y, z], i) => {
+    const from = parent < 0 ? [0, 0, 0] : bones[parent].slice(2);
+    list[i].position.set(x - from[0], y - from[1], z - from[2]);
+    if (parent >= 0) list[parent].add(list[i]);
+  });
+  const mesh = new THREE.SkinnedMesh(geometry, look);
+  mesh.add(list[0]);
+  mesh.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(list));
+  mesh.boundingSphere = sphere;
+  mesh.raycast = () => {};
+  return { mesh, bones: named };
+}
+
+function body(seed, outfit) {
   const pick = (list, shift) => list[(seed >>> shift) % list.length];
-  const [skin, hair, top, pants] = [pick(SKIN, 2), pick(HAIR, 5), pick(TOP, 8), pick(PANTS, 11)];
+  const { skin, hair, top, pants } = { skin: pick(SKIN, 2), hair: pick(HAIR, 5), top: pick(TOP, 8), pants: pick(PANTS, 11), ...outfit };
   const k = new Kit();
   k.bone = 0;
   k.soft(0.33, 0.2, 0.22, 0.08, pants, 0, 0.92, 0).box(0.3, 0.035, 0.2, '#2b1f18', 0, 1.0, 0);
@@ -61,26 +79,16 @@ function body(seed) {
 const HURT = ['Hé ! Arrête !', 'Aïe ! Ça va pas, non ?', "J'appelle les RH !", 'Je bosse, là !', 'Doucement, patron !'];
 
 export class Person {
-  constructor(agent) {
-    const seed = hash(agent.id);
+  constructor(agent, outfit) {
+    const seed = outfit?.seed ?? hash(agent.id);
     this.pitch = 0.75 + (seed % 60) / 100;
     this.phase = seed % 100;
     this.desk = deskPlace(agent.desk);
-    this.bones = {};
-    const list = BONES.map(([name]) => (this.bones[name] = new THREE.Bone()));
-    BONES.forEach(([, parent, x, y, z], i) => {
-      const from = parent < 0 ? [0, 0, 0] : BONES[parent].slice(2);
-      list[i].position.set(x - from[0], y - from[1], z - from[2]);
-      if (parent >= 0) list[parent].add(list[i]);
-    });
-    this.mesh = new THREE.SkinnedMesh(body(seed), material);
-    this.mesh.add(list[0]);
-    this.mesh.updateMatrixWorld(true);
-    this.mesh.bind(new THREE.Skeleton(list));
-    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.4);
+    Object.assign(this, rig(BONES, body(seed, outfit), new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.6)));
     this.path = [];
     this.seat = null;
     this.hurt = 0;
+    this.air = 0;
     this.down = 0;
     this.cheer = 0;
     this.sit(this.desk.seat, this.desk.turn);
@@ -124,7 +132,14 @@ export class Person {
   hit(force) {
     this.hurt = 1;
     if (force > 1) this.down = 3.5;
+    if (force > 2) this.air = 0.9;
     return HURT[Math.floor(Math.random() * HURT.length)];
+  }
+
+  // Sprayed clothes keep their colour until the page is reloaded.
+  paint(color) {
+    if (this.mesh.material === material) this.mesh.material = material.clone();
+    this.mesh.material.color.set(color);
   }
 
   update(dt, time, status) {
@@ -133,6 +148,7 @@ export class Person {
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
     this.down = Math.max(0, this.down - dt);
     this.cheer = Math.max(0, this.cheer - dt);
+    this.air = Math.max(0, this.air - dt);
     const pose = { y: 0.5, lean: 0, look: 0, nod: 0, arm: [0.42, 0.42], fore: [1.12, 1.12], leg: [1.5, 1.5], shin: [-1.45, -1.45], spread: 0 };
 
     if (this.walking && !this.down) {
@@ -157,6 +173,9 @@ export class Person {
       Object.assign(pose, { arm: [2.8 + wave, 2.8 - wave], fore: [0.3, 0.3], nod: 0.15 });
     } else if (this.seat !== null) {
       Object.assign(pose, { arm: [0.5, 0.5], fore: [0.95, 0.95], look: Math.sin(t * 0.5) * 0.3, nod: Math.sin(t * 1.3) * 0.05 });
+    } else if (status === 'massage') {
+      const press = Math.sin(t * 2.2) * 0.18;
+      Object.assign(pose, { y: 0.92, lean: -0.22 + press * 0.3, nod: -0.3, look: Math.sin(t * 0.5) * 0.1, arm: [0.75 + press, 0.75 - press], fore: [0.65, 0.65], leg: [0, 0], shin: [0, 0] });
     } else if (status === 'working') {
       const typing = [Math.sin(t * 17) * 0.05, Math.sin(t * 19 + 1) * 0.05];
       Object.assign(pose, { lean: -0.08, look: Math.sin(t * 0.4) * 0.12, nod: -0.08 + Math.sin(t * 0.9) * 0.04, fore: [1.1 + typing[0], 1.1 + typing[1]] });
@@ -171,7 +190,8 @@ export class Person {
     // Knocked out: slides to the floor, then gets back up.
     const fall = this.down ? Math.min(1, (3.5 - this.down) * 4, this.down * 2) : 0;
     this.mesh.rotation.x = fall * 1.35;
-    this.mesh.position.y = fall * 0.12;
+    this.mesh.position.y = fall * 0.12 + Math.sin((this.air / 0.9) * Math.PI) * 1.2;
+    this.mesh.rotation.z = (this.air / 0.9) * Math.PI * 2;
     if (this.hurt) { pose.lean += this.hurt * 0.35; pose.look += Math.sin(this.hurt * 25) * 0.35 * this.hurt; pose.arm = pose.arm.map((a) => a + this.hurt * 1.3); }
 
     const ease = Math.min(1, dt * 14);
@@ -191,5 +211,6 @@ export class Person {
   dispose() {
     this.mesh.geometry.dispose();
     this.mesh.skeleton.dispose();
+    if (this.mesh.material !== material) this.mesh.material.dispose();
   }
 }

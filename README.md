@@ -18,6 +18,7 @@ npm start
 
 Ouvrez ensuite http://localhost:4317. La page demande quel bureau ouvrir : vos vrais agents, ou une démo avec de faux agents qui ne consomme rien.
 Dans le vôtre, approchez-vous d'un poste libre et appuyez sur `E` pour recruter.
+Tout est prérempli : les projets sont les dépôts Git rangés à côté de ce dossier, avec leur adresse de développement détectée, et le modèle est Opus 5.6. Il ne reste qu'à écrire la consigne.
 `Échap` met en pause et permet de changer de bureau.
 
 | Touche | Action |
@@ -28,7 +29,8 @@ Dans le vôtre, approchez-vous d'un poste libre et appuyez sur `E` pour recruter
 | `V` maintenu | Pendant une conversation, dicter au micro ; relâcher envoie la consigne |
 | `C` | Inviter en réunion, ou renvoyer à son poste |
 | `Tab` | Annuaire : aller voir, rapports, interrompre, licencier |
-| Clic, `0` | Frapper, ranger l'arme |
+| Clic, `0` | Frapper ou tirer, ranger l'arme |
+| Clic maintenu, `R` | Avec le spray : peindre, changer de couleur |
 | `M` | Couper le son |
 
 ## La salle Licence
@@ -71,7 +73,9 @@ Faites `git pull` avant de reprendre le travail, car la release ajoute un commit
 > **Les lieux.** Moquette bleue, murs blancs à panneaux, plafond sombre à dalles lumineuses, cloisons bleu nuit.
 > - *Bullpen* : les postes, avec un panneau nom / rôle au-dessus de chaque cloison, écran, tour PC, plante.
 > - *Salle de réunion* : un pupitre « Convoquer une réunion », une table, quatre places, un écran.
-> - *Armurerie* : une batte et un pistolet, en plus des poings.
+> - *Armurerie* : une batte, un pistolet, un bazooka et un spray de peinture, en plus des poings.
+> - *Massage* : une masseuse, une table et des bougies, pour souffler pendant que les agents travaillent.
+> - *Des chats* se promènent, s'assoient, dorment, et s'enfuient aux explosions.
 > - *Studio* : un grand écran par projet pour lancer le jeu ou le site.
 > - *Licence* : l'abonnement Claude, ce qu'il reste de chaque limite et les tokens consommés par l'équipe.
 >

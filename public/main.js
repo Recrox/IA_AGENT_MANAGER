@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Kit, Panel } from './kit.js';
-import { buildOffice, deskPlace, drawDeskSign, drawLicense, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, DESKS, SEATS, STATUS } from './office.js';
+import { buildOffice, deskPlace, drawDeskSign, drawLicense, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, DESKS, MASSAGE, SEATS, STATUS } from './office.js';
 import { Person } from './people.js';
+import { bazookaKit, CAT_LINES, createCats, createPaint, createRockets, PAINTS, sprayKit } from './fun.js';
 import { $, address, api, createUi, useDemo, element, sentence, MODES } from './ui.js';
 
 const agents = new Map();
@@ -157,15 +158,15 @@ const loadVoices = () => { voices = speechSynthesis.getVoices().filter((v) => v.
 loadVoices();
 speechSynthesis.addEventListener('voiceschanged', loadVoices);
 let speechTimer;
-function speak(agent, line) {
+// Without a person, the line is only written.
+function speak(agent, line, person = people.get(agent.id)) {
   if (!line) return;
   $('#speech b').textContent = agent.name;
   $('#speech p').textContent = line;
   $('#speech').hidden = Boolean(talk);
   clearTimeout(speechTimer);
   speechTimer = setTimeout(() => { $('#speech').hidden = true; }, 1800 + line.length * 55);
-  if (muted) return;
-  const person = people.get(agent.id);
+  if (muted || !person) return;
   const utterance = new SpeechSynthesisUtterance(line);
   utterance.lang = 'fr-FR';
   utterance.voice = voices[Math.floor(person.phase) % (voices.length || 1)] ?? null;
@@ -198,7 +199,16 @@ const WEAPONS = {
   fists: { label: 'Poings', range: 1.9, aim: 0.8, force: 1, delay: 0.35, mesh: hand(hand(new Kit(), -0.24, -0.25, -0.42), 0.24, -0.25, -0.42).mesh(), sound: [0.12, 700, 0.5] },
   bat: { label: 'Batte', range: 2.5, aim: 0.75, force: 2, delay: 0.6, mesh: hand(hand(new Kit(), 0.12, -0.27, -0.42), 0.19, -0.2, -0.46).mesh(), sound: [0.18, 1100, 0.8] },
   pistol: { label: 'Pistolet', range: 30, aim: 0.985, force: 2, delay: 0.4, mesh: hand(new Kit(), 0.2, -0.22, -0.42).mesh(), sound: [0.45, 3200, 0.7] },
+  bazooka: { label: 'Bazooka', delay: 1.1, mesh: hand(new Kit(), 0.27, -0.33, -0.48).mesh(), sound: [0.5, 900, 0.9] },
+  spray: { label: 'Spray, R change la couleur', delay: 0.03, mesh: hand(new Kit(), 0.2, -0.15, -0.42).mesh(), sound: [0.07, 7000, 0.1] },
 };
+const bazooka = bazookaKit().mesh();
+bazooka.position.set(0.27, -0.21, -0.5);
+bazooka.scale.setScalar(0.8);
+WEAPONS.bazooka.mesh.add(bazooka);
+const can = sprayKit().mesh();
+can.position.set(0.2, -0.2, -0.45);
+WEAPONS.spray.mesh.add(can);
 const bat = batKit().mesh();
 bat.position.set(0.155, -0.24, -0.47);
 bat.rotation.set(-0.35, 0, 0.12);
@@ -212,15 +222,62 @@ let swing = 0;
 function equip(name) {
   weapon.mesh.visible = false;
   weapon = WEAPONS[name];
+  $('#weapon').style.color = name === 'spray' ? PAINTS[paint] : '';
   $('#weapon').textContent = name === 'fists' ? 'Poings' : `${weapon.label}, 0 pour ranger`;
 }
 equip('fists');
 
+// Rack in the armoury: bazooka on the wall, spray can on the counter.
+const shelf = bazookaKit().mesh();
+shelf.position.set(22.7, 1.35, -2.1);
+shelf.scale.setScalar(1.5);
+const stand = sprayKit().mesh();
+stand.position.set(22.3, 0.9, 0);
+stand.scale.setScalar(1.8);
+scene.add(shelf, stand);
+
+const cats = createCats(scene);
+const spray = createPaint(scene, camera);
+let shake = 0;
+const rockets = createRockets(scene, (point) => {
+  thud(1.3, 420, 1.4);
+  shake = 0.5;
+  for (const cat of cats) cat.scare();
+  const near = [...people].filter(([, p]) => Math.hypot(p.x - point.x, p.z - point.z) < 3.2 && !blocked(point.x, point.z, p.x, p.z));
+  near.forEach(([id, person], i) => { const line = person.hit(3); if (!i) speak(agents.get(id), line); });
+});
+let paint = 0;
+function changePaint() {
+  paint = (paint + 1) % PAINTS.length;
+  $('#weapon').style.color = PAINTS[paint];
+}
+
+// Nadia works in the massage room; she is not an agent.
+const masseuse = new Person({ id: 'nadia', desk: 0 }, { seed: 16384 + 40, skin: '#d9a57c', hair: '#3b2417', top: '#f4f7f6', pants: '#8fc7bd' });
+masseuse.sit({ x: MASSAGE.x, z: MASSAGE.z - 1.42 }, Math.PI);
+scene.add(masseuse.mesh);
+let rest = 0;
+function massage() {
+  rest = 9;
+  keys.clear();
+  speak({ name: 'Nadia' }, 'Allongez-vous et respirez. Vos agents se débrouillent très bien sans vous.', masseuse);
+}
+
 function strike() {
-  if (swing > 0) return;
+  if (swing > 0 || rest > 0) return;
   swing = weapon.delay;
+  if (weapon === WEAPONS.bazooka) { thud(...weapon.sound); return rockets.fire(camera.position, forward); }
+  if (weapon === WEAPONS.spray) {
+    if (Math.random() < 0.4) thud(...weapon.sound);
+    const near = lookAt([...people].map(([id, person]) => ({ id, person, x: person.x, y: person.eye - 0.2, z: person.z })), 2.4, 0.93);
+    if (!near) return spray(PAINTS[paint]);
+    if (near.person.colour !== paint) speak(agents.get(near.id), 'Hé ! Ma chemise !');
+    near.person.colour = paint;
+    return near.person.paint(PAINTS[paint]);
+  }
   const target = lookAt([...people].filter(([, p]) => !p.down).map(([id, person]) => ({ id, person, x: person.x, y: person.eye, z: person.z })), weapon.range, weapon.aim);
   if (target || weapon === WEAPONS.pistol) thud(...weapon.sound);
+  if (weapon === WEAPONS.pistol) for (const cat of cats) cat.scare();
   // Purely theatrical: the agent's real session is never touched.
   if (target) speak(agents.get(target.id), target.person.hit(weapon.force));
 }
@@ -262,8 +319,12 @@ function lookAt(things, range, aim) {
 function things() {
   const list = [
     { x: 0, y: 1, z: -13.9, range: 2.4, title: seats.some(Boolean) ? 'Réunion en cours' : 'Pupitre', keys: [...(present().length ? [['F', 'Parler']] : []), ['E', seats.some(Boolean) ? 'Terminer la réunion' : 'Convoquer une réunion']], e: callMeeting, f: () => present().length && startTalk(present()[0]) },
-    { x: 22.6, y: 1.4, z: -1.6, range: 2.6, title: 'Batte de baseball', keys: [['E', 'Prendre']], e: () => equip('bat') },
+    { x: 22.6, y: 1.95, z: -2, range: 2.6, title: 'Batte de baseball', keys: [['E', 'Prendre']], e: () => equip('bat') },
     { x: 22.6, y: 1.5, z: 1.6, range: 2.6, title: 'Pistolet', keys: [['E', 'Prendre']], e: () => equip('pistol') },
+    { x: 22.6, y: 1.3, z: -2, range: 2.6, title: 'Bazooka', keys: [['E', 'Prendre']], e: () => equip('bazooka') },
+    { x: 22.3, y: 1, z: 0, range: 2.6, title: 'Spray de peinture', keys: [['E', 'Prendre']], e: () => equip('spray') },
+    { x: masseuse.x, y: 1.3, z: masseuse.z, range: 3.4, title: 'Nadia / Masseuse', keys: [['E', 'Se faire masser']], e: massage },
+    ...cats.map((cat) => ({ x: cat.x, y: 0.25, z: cat.z, range: 2.6, title: `${cat.name}, chat de bureau`, keys: [['E', 'Caresser']], e: () => { cat.pet(); speak(cat, CAT_LINES[Math.floor(Math.random() * CAT_LINES.length)], null); } })),
   ];
   for (const x of [3.6, 0, -3.6]) list.push({ x, y: 1.9, z: 17.8, range: 5, title: 'Licence Claude', note: license ? license.limits.map((l) => `${l.name} : ${Math.round(l.used)} % utilisés`).join(', ') : licenseError, keys: [['E', 'Voir le détail']], e: () => overlay(() => ui.license(readLicense)) });
   for (const { place, index } of desks) {
@@ -286,7 +347,7 @@ function changeUrl(project) {
 let focus = null;
 let promptText = '';
 function showPrompt() {
-  focus = talk || !locked() ? null : lookAt(things(), 3, 0.8);
+  focus = talk || rest > 0 || !locked() ? null : lookAt(things(), 3, 0.8);
   const signature = focus ? JSON.stringify([focus.title, focus.note, focus.keys]) : '';
   if (signature === promptText) return;
   promptText = signature;
@@ -506,7 +567,9 @@ for (const id of ['real', 'demo']) $(`#${id}`).onclick = () => {
   $('#start').close();
   lock();
 };
-canvas.addEventListener('mousedown', () => { if (!locked()) lock(); else if (!talk) strike(); });
+canvas.addEventListener('mousedown', () => { if (!locked()) lock(); else if (!talk) { strike(); spraying = weapon === WEAPONS.spray; } });
+let spraying = false;
+addEventListener('mouseup', () => { spraying = false; });
 document.addEventListener('mousemove', (event) => {
   if (!locked() || talk) return;
   player.yaw -= event.movementX * 0.0021;
@@ -526,6 +589,7 @@ addEventListener('keydown', (event) => {
   if (event.repeat) return;
   if (event.key === 'Tab') overlay(ui.directory);
   else if (/^(Digit|Numpad)0$/.test(event.code)) equip('fists');
+  else if (key === 'r' && weapon === WEAPONS.spray) changePaint();
   else if (key === 'm') { muted = !muted; speechSynthesis.cancel(); ui.notify(muted ? 'Son coupé' : 'Son activé'); }
   else if (['e', 'f', 'c', 'l'].includes(key)) focus?.[key]?.();
 });
@@ -600,9 +664,20 @@ function frame(now) {
   last = now;
   const dt = Math.min(elapsed / 1000, 0.05);
   const time = now / 1000;
-  if (!talk && locked()) walk(dt);
+  if (rest > 0) rest = keys.size ? 0 : rest - dt;
+  else if (!talk && locked()) walk(dt);
+  if (spraying && locked() && !talk && weapon === WEAPONS.spray) strike();
   camera.position.set(player.x, 1.66 + Math.sin(player.bob) * 0.018, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
+  if (rest > 0) {
+    camera.position.set(MASSAGE.x, 1.02 + Math.sin(time * 2.2) * 0.012, MASSAGE.z - 0.35);
+    camera.rotation.set(0.5 + Math.sin(time * 0.6) * 0.05, Math.sin(time * 0.4) * 0.08, 0);
+  }
+  shake = Math.max(0, shake - dt);
+  camera.rotation.z = Math.sin(time * 70) * shake * 0.05;
+  for (const cat of cats) cat.update(dt, time);
+  masseuse.update(dt, time, 'massage');
+  rockets.update(dt, [...people.values()]);
   camera.getWorldDirection(forward);
   seats.forEach((id, seat) => { if (id && people.get(id).seat === null) people.get(id).goTo(seat); });
   for (const [id, person] of people) {
@@ -611,8 +686,8 @@ function frame(now) {
   }
   swing = Math.max(0, swing - dt);
   const push = Math.sin((swing / weapon.delay) * Math.PI);
-  weapon.mesh.visible = !talk && (weapon !== WEAPONS.fists || swing > 0);
-  weapon.mesh.position.set(0, Math.sin(player.bob) * 0.006, weapon === WEAPONS.pistol ? push * 0.05 : -push * 0.18);
+  weapon.mesh.visible = !talk && rest <= 0 && (weapon !== WEAPONS.fists || swing > 0);
+  weapon.mesh.position.set(0, Math.sin(player.bob) * 0.006, weapon === WEAPONS.pistol || weapon === WEAPONS.bazooka ? push * 0.05 : weapon === WEAPONS.spray ? 0 : -push * 0.18);
   weapon.mesh.rotation.set(weapon === WEAPONS.bat ? -push * 0.9 : weapon === WEAPONS.pistol ? push * 0.12 : 0, weapon === WEAPONS.bat ? push * 0.5 : 0, 0);
   showPrompt();
   renderer.render(scene, camera);
@@ -629,4 +704,4 @@ requestAnimationFrame(frame);
 $('#start').showModal();
 
 // Handy in the browser console, and used by the browser check.
-globalThis.office = { player, agents, people, renderer, seats };
+globalThis.office = { player, agents, people, renderer, seats, cats };

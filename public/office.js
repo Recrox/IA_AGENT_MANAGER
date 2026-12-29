@@ -27,18 +27,21 @@ export function deskPlace(index) {
 export const DESKS = COLUMNS.length * ROWS.length;
 export const SEATS = [-3, -1, 1, 3].map((x) => ({ x, z: -19.3 }));
 
+export const MASSAGE = { x: 18, z: -11.6 };
+
 export const colliders = [];
 const collide = (x, z, w, d, tall = false) => colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, tall });
 
-// True when a wall stands between two points.
-export function blocked(ax, az, bx, bz) {
+// True when a wall stands between two points. With a margin, furniture counts too: can something that wide walk there?
+export function blocked(ax, az, bx, bz, margin) {
   const dx = bx - ax;
   const dz = bz - az;
   return colliders.some((c) => {
-    if (!c.tall) return false;
+    if (!c.tall && margin === undefined) return false;
+    const m = margin ?? 0;
     let from = 0;
     let to = 1;
-    for (const [start, delta, low, high] of [[ax, dx, c.x1, c.x2], [az, dz, c.z1, c.z2]]) {
+    for (const [start, delta, low, high] of [[ax, dx, c.x1 - m, c.x2 + m], [az, dz, c.z1 - m, c.z2 + m]]) {
       if (Math.abs(delta) < 1e-6) { if (start < low || start > high) return false; continue; }
       const a = (low - start) / delta;
       const b = (high - start) / delta;
@@ -168,6 +171,7 @@ export function buildOffice(scene, desks) {
   room(13, 23, -6, 6, carpet('#a9b4b6'));
   room(-25, -13, -6, 6, carpet('#1750a6'));
   room(-6, 6, 9, 18, carpet('#17436f', true));
+  room(13, 23, -15, -6, carpet('#8a5f42', true));
 
   doorway(-13, 9, 13, 9);
   wall(-6, 9, -6, 18); wall(6, 9, 6, 18); wall(-6, 18, 6, 18);
@@ -175,11 +179,12 @@ export function buildOffice(scene, desks) {
   doorway(-13, -9, -13, 9);
   doorway(13, -9, 13, 9);
   wall(-7, -21, -7, -9); wall(7, -21, 7, -9); wall(-7, -21, 7, -21, '#2b2420');
-  wall(23, -6, 23, 6); wall(13, -6, 23, -6); wall(13, 6, 23, 6);
+  wall(23, -6, 23, 6); doorway(13, -6, 23, -6); wall(13, 6, 23, 6);
+  wall(13, -15, 13, -6, '#ead9c4'); wall(23, -15, 23, -6, '#ead9c4'); wall(13, -15, 23, -15, '#d9c0a3');
   wall(-25, -6, -25, 6); wall(-25, -6, -13, -6); wall(-25, 6, -13, 6);
 
   // Door signs, on both sides
-  for (const [label, back, x, z, turn] of [['RÉUNION', 'BULLPEN', 0, -9, 0], ['ARMURERIE', 'BULLPEN', 13, 0, -Math.PI / 2], ['STUDIO', 'BULLPEN', -13, 0, Math.PI / 2], ['LICENCE', 'BULLPEN', 0, 9, Math.PI]]) {
+  for (const [label, back, x, z, turn] of [['RÉUNION', 'BULLPEN', 0, -9, 0], ['ARMURERIE', 'BULLPEN', 13, 0, -Math.PI / 2], ['STUDIO', 'BULLPEN', -13, 0, Math.PI / 2], ['LICENCE', 'BULLPEN', 0, 9, Math.PI], ['MASSAGE', 'ARMURERIE', 18, -6, 0]]) {
     const [nx, nz] = [Math.sin(turn) * 0.11, Math.cos(turn) * 0.11];
     add(new Panel(2.2, 0.42, 512, sign(label)), x + nx, 2.78, z + nz, turn);
     add(new Panel(2.2, 0.42, 512, sign(back)), x - nx, 2.78, z - nz, turn + Math.PI);
@@ -230,16 +235,36 @@ export function buildOffice(scene, desks) {
   const armory = new Kit();
   armory.box(0.1, 2.2, 7, '#20303f', 22.86, 1.4, 0).box(0.12, 0.05, 7, '#e98b4a', 22.85, 2.45, 0).box(0.12, 0.05, 7, '#e98b4a', 22.85, 0.42, 0);
   armory.soft(0.7, 0.85, 6.4, 0.03, '#20303f', 22.35, 0.43, 0).soft(0.76, 0.05, 6.5, 0.02, WOOD, 22.35, 0.88, 0);
-  for (const z of [-4.6, 4.6]) armory.soft(3, 0.08, 0.5, 0.03, '#7b4527', 17, 0.46, z).box(0.08, 0.42, 0.4, DARK, 15.8, 0.22, z).box(0.08, 0.42, 0.4, DARK, 18.2, 0.22, z);
-  collide(22.35, 0, 0.8, 6.5); collide(17, -4.6, 3, 0.5); collide(17, 4.6, 3, 0.5);
+  for (const [x, z] of [[14.9, -5.3], [17, 5.3]]) armory.soft(3, 0.08, 0.5, 0.03, '#7b4527', x, 0.46, z).box(0.08, 0.42, 0.4, DARK, x - 1.2, 0.22, z).box(0.08, 0.42, 0.4, DARK, x + 1.2, 0.22, z);
+  collide(22.35, 0, 0.8, 6.5); collide(14.9, -5.3, 3, 0.5); collide(17, 5.3, 3, 0.5);
   const armoryMesh = add(armory.mesh(), 0, 0, 0);
   armoryMesh.castShadow = armoryMesh.receiveShadow = true;
   add(new Panel(3.4, 0.5, 512, sign('ARMURERIE')), 22.8, 2.75, 0, -Math.PI / 2);
-  const rack = add(batKit().mesh(), 22.72, 1.5, -2.3);
+  const rack = add(batKit().mesh(), 22.72, 1.95, -2.3);
   rack.rotation.x = Math.PI / 2;
   rack.scale.setScalar(1.7);
   add(new Panel(1.9, 0.9, 256, sign('', '#fff', '#c9d2d3')), 22.79, 1.55, 1.6, -Math.PI / 2);
   add(pistolKit().mesh(), 22.72, 1.5, 1.6).scale.setScalar(3.2);
+
+  // Massage room
+  const spa = new Kit();
+  const { x: mx, z: mz } = MASSAGE;
+  spa.soft(0.78, 0.12, 2, 0.05, '#f3eee4', mx, 0.76, mz).soft(0.8, 0.05, 1.1, 0.02, '#8fc7bd', mx, 0.83, mz + 0.42).soft(0.5, 0.1, 0.3, 0.045, '#ffffff', mx, 0.86, mz - 0.8);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) spa.box(0.06, 0.7, 0.06, '#7b4527', mx + sx * 0.32, 0.35, mz + sz * 0.88);
+  for (let i = 0; i < 30; i++) spa.box(0.1, 2.75, 0.07, i % 2 ? '#a9744a' : '#bd8857', 15.7 + i * 0.16, 1.5, -14.88);
+  spa.soft(2.4, 0.85, 0.45, 0.03, '#7b4527', 14.6, 0.43, -14.6).soft(2.5, 0.05, 0.5, 0.02, WOOD, 14.6, 0.87, -14.6);
+  for (let i = 0; i < 4; i++) spa.tube(0.075, 0.075, 0.36, i % 2 ? '#ffffff' : '#8fc7bd', 14 + (i % 2) * 0.2, 0.97 + Math.floor(i / 2) * 0.14, -14.6, Math.PI / 2, 0, 0);
+  for (const [px, pz] of [[22.4, -14.4], [22.4, -6.7], [13.6, -6.7]]) {
+    spa.tube(0.2, 0.15, 0.4, '#e8dfd0', px, 0.2, pz);
+    for (let i = 0; i < 14; i++) spa.add(new THREE.SphereGeometry(1, 8, 6).scale(0.055, 0.42, 0.015).translate(0, 0.42, 0), i % 2 ? '#3f8f4c' : '#5aac58', px, 0.38, pz, 0.2 + (i % 3) * 0.25, i * 0.75, 0);
+    collide(px, pz, 0.4, 0.4);
+  }
+  const candles = new Kit();
+  for (const [cx, h] of [[15, 0.12], [15.15, 0.18], [15.32, 0.09]]) { spa.tube(0.035, 0.035, h, '#f6ecd9', cx, 0.9 + h / 2, -14.6); candles.ball(0.012, 0.028, 0.012, '#ffc46b', cx, 0.93 + h, -14.6); }
+  collide(mx, mz, 0.85, 2.05); collide(14.6, -14.6, 2.5, 0.5);
+  const spaMesh = add(spa.mesh(), 0, 0, 0);
+  spaMesh.castShadow = spaMesh.receiveShadow = true;
+  add(candles.mesh(glow), 0, 0, 0);
 
   const shell = add(walls.mesh(), 0, 0, 0);
   shell.receiveShadow = true;
