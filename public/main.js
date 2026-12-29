@@ -6,7 +6,7 @@ import { Person } from './people.js';
 import { createMusic } from './music.js';
 import { bazookaKit, CAT_LINES, createCats, createGlass, createPaint, createRockets, createSea, DRINKS, meow, PAINTS, purr, SIPS, sprayKit } from './fun.js';
 import { createMarket } from './market.js';
-import { $, address, api, createUi, useDemo, element, sentence, MODES } from './ui.js';
+import { $, address, api, createUi, useDemo, element, sentence, EFFORTS, MODES } from './ui.js';
 
 const agents = new Map();
 const projects = new Map();
@@ -457,6 +457,7 @@ const ORDERS = {
   review: 'Fais une revue de code critique de ton propre travail sur ce projet : bugs, cas limites, sécurité, simplifications. Ne modifie rien, donne les constats du plus grave au moins grave.',
   challenge: "Remets ton travail en question : quelle hypothèse n'as-tu pas vérifiée, qu'est-ce qui risque de casser, et que ferais-tu autrement ? Vérifie ce que tu peux avant de répondre. Ne modifie rien.",
 };
+const following = (list, value) => { const keys = Object.keys(list); return keys[(keys.indexOf(value) + 1) % keys.length]; };
 const CHOICES = [
   ['Progrès', (a) => reply(a, a.status === 'working' ? `Je suis dessus : ${a.activity}` : a.last?.text ?? "Je n'ai encore reçu aucune consigne.")],
   ['Blocages', (a) => reply(a, a.last?.denied.length ? `Il me manque une autorisation pour : ${a.last.denied.join(' ; ')}. Changez mon autonomie avec la touche 6, puis redemandez-moi.` : a.status === 'error' ? `J'ai échoué : ${a.last.text}` : 'Aucun blocage.')],
@@ -464,9 +465,12 @@ const CHOICES = [
   ['Challenger', (a) => order(a, ORDERS.challenge, 'Bonne question, je vérifie.')],
   ['Féliciter', (a) => { people.get(a.id).cheer = 2.5; reply(a, 'Merci patron !'); }],
   ['Autonomie', (a) => {
-    const modes = Object.keys(MODES);
-    const mode = modes[(modes.indexOf(a.mode) + 1) % modes.length];
+    const mode = following(MODES, a.mode);
     ui.attempt(api('POST', `agents/${a.id}/mode`, { mode }).then(() => reply(a, `Compris. Mon autonomie : ${MODES[mode]}.`)));
+  }],
+  ['Effort', (a) => {
+    const effort = following(EFFORTS, a.effort);
+    ui.attempt(api('POST', `agents/${a.id}/effort`, { effort }).then(() => reply(a, `Compris. Mon effort dès la prochaine consigne : ${EFFORTS[effort]}.`)));
   }],
 ];
 function reply(agent, line) {
@@ -578,7 +582,7 @@ function drawTalk() {
   const agent = agents.get(talk.id);
   $('#speaker').textContent = `${agent.name} / ${agent.role}`;
   $('#turns').textContent = talk.group.length > 1 ? `← → Interlocuteur ${talk.group.indexOf(talk.id) + 1} sur ${talk.group.length}` : '';
-  const options = CHOICES.map(([label], i) => [i + 1, i === 5 ? `Autonomie : ${MODES[agent.mode]}` : label]);
+  const options = CHOICES.map(([label], i) => [i + 1, i === 5 ? `Autonomie : ${MODES[agent.mode]}` : i === 6 ? `Effort : ${EFFORTS[agent.effort]}` : label]);
   if (Recognition) options.push(['V', 'Maintenir pour parler']);
   options.push(['T', 'Écrire une consigne']);
   if (talk.group.length > 1) options.push(['G', 'Consigne à tous']);
@@ -603,7 +607,7 @@ $('#say').onsubmit = (event) => {
 function talkKey(event) {
   const key = event.key.toLowerCase();
   if (listening && key !== 'e' && key !== 'escape') return event.preventDefault();
-  const digit = /^(?:Digit|Numpad)([1-6])$/.exec(event.code)?.[1];
+  const digit = /^(?:Digit|Numpad)([1-7])$/.exec(event.code)?.[1];
   if (digit) CHOICES[digit - 1][1](agents.get(talk.id));
   else if (key === 'e' || key === 'escape') endTalk();
   else if (key === 'v' && Recognition) listen();

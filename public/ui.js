@@ -2,6 +2,7 @@ import { STATUS } from './office.js';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const MODES = { acceptEdits: 'Modifie les fichiers', auto: 'Auto (commandes comprises)', plan: 'Lecture seule' };
+export const EFFORTS = { low: 'Faible', medium: 'Moyen', high: 'Élevé', xhigh: 'Très élevé', max: 'Maximum', '': 'Réglage de Claude Code' };
 const NAMES = ['Finn', 'Rose', 'Quinn', 'Tess', 'Hugo', 'Milo', 'Ada', 'Grace', 'Ravi', 'Zoé', 'Olive', 'Vera', 'Arlo', 'Hank', 'Nina', 'Théo', 'Lou', 'Sacha', 'Iris', 'Marius', 'Jade', 'Oscar', 'Léa', 'Noé'];
 const FRESH = '\u0000new';
 
@@ -121,6 +122,8 @@ export function createUi({ agents, projects, visit, fired }) {
   let desk;
   let repos = [];
   field.mode.append(...Object.entries(MODES).map(([value, label]) => element('option', label, { value })));
+  field.effort.append(...Object.entries(EFFORTS).map(([value, label]) => element('option', label, { value })));
+  field.effort.value = 'high';
   const toggleFresh = () => {
     const fresh = field.project.value === FRESH;
     $('#fresh').hidden = !fresh;
@@ -163,7 +166,7 @@ export function createUi({ agents, projects, visit, fired }) {
         project = (await api('POST', 'projects', { name: field.projectName.value, cwd: field.cwd.value, url: field.url.value })).name;
         field.projectName.value = field.cwd.value = field.url.value = '';
       } else if (!projects.has(project)) await api('POST', 'projects', repos.find((repo) => repo.name === project));
-      await api('POST', 'agents', { name: field.name.value, role: field.role.value, project, model: field.model.value, mode: field.mode.value, task: field.task.value, desk });
+      await api('POST', 'agents', { name: field.name.value, role: field.role.value, project, model: field.model.value, effort: field.effort.value, mode: field.mode.value, task: field.task.value, desk });
       dialogs.hire.close();
     } catch (error) {
       $('.error', form).textContent = error.message;

@@ -31,7 +31,7 @@ async function open(t) {
     assert.fail(`never reached ${count} reports`);
   };
   await call('POST', '/api/projects', { name: 'Jeu', cwd: dir });
-  const hire = async (extra = {}) => (await call('POST', '/api/agents', { name: 'Finn', role: 'Météo', project: 'Jeu', mode: 'acceptEdits', model: '', ...extra })).data;
+  const hire = async (extra = {}) => (await call('POST', '/api/agents', { name: 'Finn', role: 'Météo', project: 'Jeu', mode: 'acceptEdits', model: '', effort: '', ...extra })).data;
   return { dir, base, call, reports, hire, office };
 }
 
@@ -117,24 +117,29 @@ test('denied tools, failures and interruptions get their own status', async (t) 
   assert.equal((await call('POST', `/api/agents/${id}/mode`, { mode: 'bypassPermissions' })).status, 400);
   await call('POST', `/api/agents/${id}/message`, { text: 'ERREUR' });
   assert.equal((await reports(id, 2))[0].status, 'error');
+  assert.equal((await call('POST', `/api/agents/${id}/effort`, { effort: 'énorme' })).status, 400);
+  assert.equal((await call('POST', `/api/agents/${id}/effort`, { effort: 'xhigh' })).status, 200);
+  await call('POST', `/api/agents/${id}/message`, { text: 'ok' });
+  assert.match((await reports(id, 3))[0].text, /effort xhigh/);
   await call('POST', `/api/agents/${id}/message`, { text: 'LONG' });
   await call('POST', `/api/agents/${id}/message`, { text: 'jamais lancé' });
   await call('POST', `/api/agents/${id}/stop`, {});
-  assert.equal((await reports(id, 3))[0].status, 'stopped');
-  assert.equal((await call('GET', `/api/agents/${id}/reports`)).data.length, 3);
+  assert.equal((await reports(id, 4))[0].status, 'stopped');
+  assert.equal((await call('GET', `/api/agents/${id}/reports`)).data.length, 4);
   assert.equal((await call('DELETE', `/api/agents/${id}`)).status, 200);
   assert.equal((await call('GET', `/api/agents/${id}/reports`)).status, 404);
 });
 
 test('other sites, bad input and paths outside public are refused', async (t) => {
   const { call, base, dir } = await open(t);
-  const agent = { name: 'X', role: 'Y', project: 'Jeu', mode: 'acceptEdits', model: '' };
+  const agent = { name: 'X', role: 'Y', project: 'Jeu', mode: 'acceptEdits', model: '', effort: '' };
   assert.equal((await call('POST', '/api/agents', agent, { origin: 'https://evil.example' })).status, 403);
   const rebound = await new Promise((resolve) => http.get(`${base}/api/events`, { headers: { host: 'evil.example' } }, (res) => { res.resume(); resolve(res.statusCode); }));
   assert.equal(rebound, 403);
   assert.equal((await fetch(`${base}/api/agents`, { method: 'POST', body: JSON.stringify(agent) })).status, 415);
   assert.equal((await call('POST', '/api/agents', { ...agent, mode: 'bypassPermissions' })).status, 400);
   assert.equal((await call('POST', '/api/agents', { ...agent, model: '--help' })).status, 400);
+  assert.equal((await call('POST', '/api/agents', { ...agent, effort: '--help' })).status, 400);
   assert.equal((await call('POST', '/api/projects', { name: 'Z', cwd: 'relatif' })).status, 400);
   assert.equal((await call('POST', '/api/projects', { name: 'Z', cwd: dir, url: 'javascript:alert(1)' })).status, 400);
   assert.match(await (await fetch(base)).text(), /Bureau des agents/);

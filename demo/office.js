@@ -15,7 +15,7 @@ export function openDemo() {
     fs.mkdirSync(path.join(dir, name));
     office.saveProject({ name, cwd: path.join(dir, name), url: 'http://localhost:5173' });
   }
-  TEAM.forEach(([name, role], i) => office.hire({ name, role, project: PROJECTS[i % PROJECTS.length], mode: 'acceptEdits', model: '', task: TASKS[i % TASKS.length] }));
+  TEAM.forEach(([name, role], i) => office.hire({ name, role, project: PROJECTS[i % PROJECTS.length], mode: 'acceptEdits', model: '', effort: 'high', task: TASKS[i % TASKS.length] }));
   return {
     ...office,
     close() {

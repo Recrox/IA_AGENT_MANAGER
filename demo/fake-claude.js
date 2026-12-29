@@ -35,6 +35,7 @@ function picture() {
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
+const effort = process.argv[process.argv.indexOf('--effort') + 1];
 const [, name, project, role] = /^Tu es (.+?), dans l'équipe du projet (.+?)\. Ton rôle : (.+?)\. Termine/.exec(process.argv.find((arg) => arg.startsWith('Tu es '))) ?? [];
 
 let prompt = '';
@@ -60,6 +61,6 @@ if (prompt.includes('IMAGE')) fs.writeFileSync(`capture-${process.pid}.png`, pic
 if (prompt.includes('ERREUR')) say({ type: 'result', subtype: 'error', is_error: true, session_id, result: 'La compilation a échoué.', ...usage });
 else say({
   type: 'result', subtype: 'success', is_error: false, session_id, ...usage,
-  result: `Je suis ${name}, je m'occupe de « ${role} » sur ${project}. Réponse de démonstration n° ${turns} à votre consigne : « ${prompt} ».`,
+  result: `Je suis ${name}, je m'occupe de « ${role} » sur ${project}. Réponse de démonstration n° ${turns}${process.argv.includes('--effort') ? `, effort ${effort},` : ''} à votre consigne : « ${prompt} ».`,
   permission_denials: prompt.includes('BLOQUE') ? [{ tool_name: 'Bash', tool_input: { command: 'npm publish' } }] : [],
 });

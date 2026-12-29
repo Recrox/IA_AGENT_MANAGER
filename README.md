@@ -18,14 +18,14 @@ npm start
 
 Ouvrez ensuite http://localhost:4317. La page demande quel bureau ouvrir : vos vrais agents, ou une démo avec de faux agents qui ne consomme rien.
 Dans le vôtre, approchez-vous d'un poste libre et appuyez sur `E` pour recruter.
-Tout est prérempli : les projets sont les dépôts Git rangés à côté de ce dossier, avec leur adresse de développement détectée, et le modèle est Opus 5.6. Il ne reste qu'à écrire la consigne.
+Tout est prérempli : les projets sont les dépôts Git rangés à côté de ce dossier, avec leur adresse de développement détectée, et le modèle est Opus 5.6 en effort élevé. Il ne reste qu'à écrire la consigne.
 `Échap` met en pause et permet de changer de bureau.
 
 | Touche | Action |
 |---|---|
 | `Z` `Q` `S` `D`, `Maj` | Marcher, courir |
 | `E` | Inspecter un agent, recruter, prendre une arme, lancer un projet |
-| `F` | Parler : progrès, blocages, revue de code, challenger, féliciter, autonomie, consigne écrite |
+| `F` | Parler : progrès, blocages, revue de code, challenger, féliciter, autonomie, effort, consigne écrite |
 | `V` maintenu | Pendant une conversation, dicter au micro ; relâcher envoie la consigne |
 | `C` | Inviter en réunion, ou renvoyer à son poste |
 | `Tab` | Annuaire : aller voir, rapports, interrompre, licencier |
@@ -60,6 +60,7 @@ Les cours viennent de Yahoo Finance, sans compte ni clé. Seuls les symboles et 
 
 - **Coût.** Une consigne, « Revue de code » et « Challenger » lancent un vrai tour de Claude. « Progrès », « Blocages » et « Féliciter » ne consomment rien.
 - **Autonomie.** *Modifie les fichiers* : les commandes non autorisées sont refusées et l'agent lève la main. *Auto* : Claude Code décide lui-même des commandes sûres. *Lecture seule* : rien n'est modifié.
+- **Effort.** De *Faible* à *Maximum* : plus il est haut, plus l'agent réfléchit, prend de temps et consomme de quota. Il se choisit au recrutement et se change en conversation avec `7`.
 - **Micro.** Il fonctionne dans Chrome et Edge. La voix est reconnue sur votre machine quand le navigateur le permet, sinon par son service en ligne (Google ou Microsoft) ; l'écran indique lequel est utilisé.
 - **Même dossier.** Deux agents du même projet travaillent dans le même dossier et peuvent se gêner. Donnez-leur des fichiers distincts, ou un projet par copie du dépôt.
 - **Données.** L'équipe et ses rapports sont dans `data/`, qui n'est jamais envoyé sur Git.

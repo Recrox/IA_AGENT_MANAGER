@@ -13,6 +13,7 @@ const DESKS = 24; // same as the layout in public/office.js
 const MAX_REPORTS = 50;
 const MODES = ['acceptEdits', 'auto', 'plan'];
 const MODELS = ['', 'claude-opus-5-6', 'claude-fable-5-2', 'claude-sonnet-5-6', 'claude-haiku-5-5'];
+const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
 const COLORS = ['#5fd9cb', '#4fb6e8', '#f2a14a', '#e87a6a', '#b6d158', '#e8c94f'];
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -117,6 +118,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     agent.queue = [];
     if (agent.status === 'working') agent.status = 'stopped';
     agent.totals ??= {};
+    agent.effort ??= '';
     delete agent.cost;
   }
 
@@ -201,6 +203,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
       `Tu es ${agent.name}, dans l'équipe du projet ${agent.project}. Ton rôle : ${agent.role}. Termine chaque tour par un compte rendu court : une première phrase qui résume, puis les détails utiles.`,
     ];
     if (agent.model) args.push('--model', agent.model);
+    if (agent.effort) args.push('--effort', agent.effort);
     if (agent.sessionId) args.push('--resume', agent.sessionId);
     const child = launch(claude, args, cwd);
     turn.child = child;
@@ -322,8 +325,9 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     if (!state.projects.some((p) => p.name === body.project)) throw new HttpError(400, 'Projet inconnu');
     if (!MODES.includes(body.mode)) throw new HttpError(400, 'Mode inconnu');
     if (!MODELS.includes(body.model)) throw new HttpError(400, 'Modèle inconnu');
+    if (!EFFORTS.includes(body.effort)) throw new HttpError(400, 'Effort inconnu');
     const agent = {
-      id: randomUUID(), name, role, project: body.project, mode: body.mode, model: body.model,
+      id: randomUUID(), name, role, project: body.project, mode: body.mode, model: body.model, effort: body.effort,
       desk: free.includes(body.desk) ? body.desk : free[0],
       status: 'idle', activity: '', task: '', totals: {}, sessionId: null, queue: [], reports: [],
     };
@@ -413,11 +417,12 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
         assign(getAgent(id), text(body.text, 'La consigne', 20000));
         return json(202, {});
       }
-      case 'POST agents/:id/mode': {
-        const { mode } = await readJson(req);
-        if (!MODES.includes(mode)) throw new HttpError(400, 'Mode inconnu');
+      case 'POST agents/:id/mode':
+      case 'POST agents/:id/effort': {
+        const { [action]: value } = await readJson(req);
+        if (!{ mode: MODES, effort: EFFORTS }[action].includes(value)) throw new HttpError(400, 'Réglage inconnu');
         const agent = getAgent(id);
-        agent.mode = mode;
+        agent[action] = value;
         save();
         changed(agent);
         return json(200, {});
