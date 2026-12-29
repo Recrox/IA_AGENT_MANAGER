@@ -61,6 +61,39 @@ function describeTool({ name, input = {} }) {
   return `${name} ${String(target).replace(/\s+/g, ' ')}`.trim().slice(0, 160);
 }
 
+function launch(claude, args, cwd) {
+  // Set by a parent Claude Code session; agents must start as independent ones.
+  const { CLAUDECODE, CLAUDE_CODE_ENTRYPOINT, ...env } = process.env;
+  const script = claude.endsWith('.js');
+  return spawn(script ? process.execPath : claude, script ? [claude, ...args] : args, {
+    cwd, env, windowsHide: true, detached: process.platform !== 'win32',
+  });
+}
+
+// "Dec 29, 5:40pm" or "Jan 1, 2027, 2am", in this machine's time zone. Null when the wording is unknown.
+function resetDate(value) {
+  const match = /^(\w{3} \d+)(?:, (\d{4}))?, (\d+)(?::(\d+))?(am|pm)$/.exec(value ?? '');
+  if (!match) return null;
+  const [, day, year, hour, minute = '0', half] = match;
+  const date = new Date(`${day}, ${year ?? new Date().getFullYear()}`);
+  date.setHours((hour % 12) + (half === 'pm' ? 12 : 0), minute);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export function parseUsage(output) {
+  const limits = [];
+  for (const line of output.split(/\r?\n/)) {
+    const match = /^Current (session|week)(?: \((.+?)\))?: (\d+(?:\.\d+)?)% used(?:.*?resets (.+?)(?: \([^)]*\))?)?$/.exec(line.trim());
+    if (!match) continue;
+    const [, kind, scope, used, resets] = match;
+    limits.push({
+      name: kind === 'session' ? 'Session de 5 heures' : !scope || scope === 'all models' ? 'Semaine, tous modèles' : `Semaine, ${scope}`,
+      left: Math.max(0, 100 - Number(used)), resetsAt: resetDate(resets), resets: resets ?? '',
+    });
+  }
+  return limits;
+}
+
 export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findClaude() } = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const state = { projects: [], agents: [] };
@@ -71,6 +104,8 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
   for (const agent of state.agents) {
     agent.queue = [];
     if (agent.status === 'working') agent.status = 'stopped';
+    agent.totals ??= {};
+    delete agent.cost;
   }
 
   function save() {
@@ -79,12 +114,15 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     fs.renameSync(`${stateFile}.tmp`, stateFile);
   }
 
-  function view({ reports, queue, sessionId, ...agent }) {
+  function view({ reports, queue, sessionId, totals, ...agent }) {
+    const sum = (key) => Object.values(totals).reduce((total, session) => total + session[key], 0);
     const withImage = reports.find((r) => r.images.length);
     const last = reports[0];
     return {
       ...agent,
       queued: queue.length,
+      cost: sum('cost'),
+      tokens: { input: sum('input'), cached: sum('cached'), output: sum('output') },
       reportCount: reports.length,
       last: last && { text: last.text.slice(0, 400), date: last.date, status: last.status, denied: last.denied },
       image: withImage && `/api/agents/${agent.id}/images/${withImage.id}/0`,
@@ -126,7 +164,12 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
       }
       changed(agent);
     } else if (event.type === 'result') {
-      agent.cost += event.total_cost_usd ?? 0;
+      // Claude Code reports totals for the whole session, earlier turns included.
+      const models = Object.values(event.modelUsage ?? {});
+      const sum = (key) => models.reduce((total, model) => total + (model[key] ?? 0), 0);
+      agent.totals[agent.sessionId] = {
+        cost: event.total_cost_usd ?? 0, input: sum('inputTokens') + sum('cacheCreationInputTokens'), cached: sum('cacheReadInputTokens'), output: sum('outputTokens'),
+      };
       turn.denied = [...new Set((event.permission_denials ?? []).map((d) => describeTool({ name: d.tool_name, input: d.tool_input })))];
       turn.result = {
         status: event.is_error ? 'error' : turn.denied.length ? 'blocked' : 'done',
@@ -147,12 +190,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     ];
     if (agent.model) args.push('--model', agent.model);
     if (agent.sessionId) args.push('--resume', agent.sessionId);
-    // Set by a parent Claude Code session; agents must start as independent ones.
-    const { CLAUDECODE, CLAUDE_CODE_ENTRYPOINT, ...env } = process.env;
-    const script = claude.endsWith('.js');
-    const child = spawn(script ? process.execPath : claude, script ? [claude, ...args] : args, {
-      cwd, env, windowsHide: true, detached: process.platform !== 'win32',
-    });
+    const child = launch(claude, args, cwd);
     turn.child = child;
     running.set(agent.id, turn);
     Object.assign(agent, { status: 'working', task, activity: 'Se met au travail', startedAt: turn.started });
@@ -188,6 +226,40 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     if (!turn.child.pid) return;
     if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(turn.child.pid), '/T', '/F'], { windowsHide: true });
     else try { process.kill(-turn.child.pid, 'SIGTERM'); } catch { /* already gone */ }
+  }
+
+  function ask(args, input = '') {
+    return new Promise((resolve, reject) => {
+      const child = launch(claude, args, os.tmpdir());
+      const timer = setTimeout(() => kill({ child }), 20_000);
+      let output = '';
+      child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+      child.stderr.resume();
+      child.on('error', (error) => { clearTimeout(timer); reject(new HttpError(502, `Impossible de lancer Claude Code : ${error.message}`)); });
+      child.on('close', () => { clearTimeout(timer); resolve(output); });
+      child.stdin.on('error', () => { /* the close handler answers */ });
+      child.stdin.end(input);
+    });
+  }
+
+  // Both commands are answered by Claude Code itself: they use no tokens.
+  async function readLicense() {
+    const [status, usage] = await Promise.all([ask(['auth', 'status', '--json']), ask(['-p', '--no-session-persistence'], '/usage')]);
+    let account;
+    try { account = JSON.parse(status); } catch { throw new HttpError(502, "Claude Code n'a pas donné l'état du compte"); }
+    // The e-mail address and internal identifiers stay out of the page: this room can end up on a stream.
+    return {
+      date: new Date().toISOString(), loggedIn: account.loggedIn === true, plan: account.subscriptionType ?? '', method: account.authMethod ?? '',
+      organisation: account.orgName ?? '', loginExpiresAt: account.loginExpiresAt ?? null, limits: parseUsage(usage), details: usage.trim(),
+    };
+  }
+  let license = null;
+  function getLicense() {
+    if (!license || Date.now() - license.at > 10_000) {
+      license = { at: Date.now(), result: readLicense() };
+      license.result.catch(() => { license = null; });
+    }
+    return license.result;
   }
 
   const getAgent = (id) => {
@@ -232,7 +304,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     const agent = {
       id: randomUUID(), name, role, project: body.project, mode: body.mode, model: body.model,
       desk: free.includes(body.desk) ? body.desk : free[0],
-      status: 'idle', activity: '', task: '', cost: 0, sessionId: null, queue: [], reports: [],
+      status: 'idle', activity: '', task: '', totals: {}, sessionId: null, queue: [], reports: [],
     };
     state.agents.push(agent);
     save();
@@ -305,6 +377,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
         res.write(`event: state\ndata: ${JSON.stringify({ projects: state.projects, agents: state.agents.map(view), desks: DESKS })}\n\n`);
         clients.add(res);
         return req.on('close', () => clients.delete(res));
+      case 'GET license': return json(200, await getLicense());
       case 'POST projects': return json(200, saveProject(await readJson(req)));
       case 'POST agents': return json(201, hire(await readJson(req)));
       case 'POST agents/:id/message': {
