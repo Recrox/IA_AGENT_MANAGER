@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.9.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.8.0...v1.9.0) (2026-12-29)
+
+### Features
+
+* accès en ligne par Cloudflare, protégé par le compte administrateur DRM ([6c71f17](https://github.com/Recrox/IA_AGENT_MANAGER/commit/6c71f17dad981193c79c764f552d6b220798a42d))
+
 # [1.8.0](https://github.com/Recrox/IA_AGENT_MANAGER/compare/v1.7.0...v1.8.0) (2026-12-29)
 
 ### Features
