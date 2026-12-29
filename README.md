@@ -16,8 +16,9 @@ npm install
 npm start
 ```
 
-Ouvrez ensuite http://localhost:4317, approchez-vous d'un poste libre et appuyez sur `E` pour recruter.
-Pour visiter sans rien consommer, `npm run demo` ouvre le même bureau avec de faux agents.
+Ouvrez ensuite http://localhost:4317. La page demande quel bureau ouvrir : vos vrais agents, ou une démo avec de faux agents qui ne consomme rien.
+Dans le vôtre, approchez-vous d'un poste libre et appuyez sur `E` pour recruter.
+`Échap` met en pause et permet de changer de bureau.
 
 | Touche | Action |
 |---|---|

@@ -39,14 +39,20 @@ h2 { font-size: 24px; line-height: 1.2; }
 button { font: inherit; color: var(--text); background: #21404b; border: 0; padding: 9px 16px; cursor: pointer; }
 button:hover { background: #2d5563; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, #full:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#enter, #hire [type=submit], #new { background: var(--accent); color: var(--ink); font-weight: 600; }
-#enter:hover, #hire [type=submit]:hover, #new:hover { background: #8be8dd; }
+#enter, #real, #hire [type=submit], #new { background: var(--accent); color: var(--ink); font-weight: 600; }
+#enter:hover, #real:hover, #hire [type=submit]:hover, #new:hover { background: #8be8dd; }
 input, select, textarea { font: inherit; width: 100%; color: var(--text); background: #162a32; border: 1px solid var(--line); padding: 9px 11px; }
 textarea { resize: vertical; }
 
-#start { width: 500px; }
-#start p { margin: 10px 0 22px; color: var(--dim); }
-dl { display: grid; grid-template-columns: 92px 1fr; gap: 8px 16px; margin-bottom: 26px; }
+#start { width: 560px; }
+#start p { margin: 10px 0 18px; color: var(--dim); }
+#offices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#offices button { display: grid; gap: 4px; align-content: start; padding: 16px 18px; text-align: left; }
+#offices b { font-size: 20px; font-weight: 600; }
+#offices span { font-size: 14px; }
+#pause { display: flex; gap: 10px; }
+#mode { color: var(--warm); }
+dl { display: grid; grid-template-columns: 92px 1fr; gap: 8px 16px; margin-top: 26px; }
 dt { color: var(--accent); }
 dd { margin: 0; }
 
@@ -87,4 +93,4 @@ fieldset { border: 0; border-left: 2px solid var(--line); padding: 0 0 0 16px; d
 #hire footer { display: flex; gap: 10px; }
 .error { color: #ff9d8f; }
 .error:empty { display: none; }
-@media (max-width: 700px) { .pair, #sheet { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .pair, #sheet, #offices { grid-template-columns: 1fr; } }

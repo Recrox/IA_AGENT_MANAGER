@@ -14,7 +14,7 @@
 
   <div id="hud">
     <i id="aim"></i>
-    <div id="corner" class="plate"><b>Tab</b> Annuaire<br><span id="weapon"></span></div>
+    <div id="corner" class="plate"><b>Tab</b> Annuaire<br><span id="weapon"></span><p id="mode" hidden>Démo, données fictives</p></div>
     <div id="banner" class="plate" role="status" hidden></div>
     <div id="speech" aria-live="polite" hidden><b></b><p></p></div>
     <div id="prompt" class="plate" hidden><p></p><small></small></div>
@@ -29,7 +29,12 @@
 
   <dialog id="start">
     <h1>Bureau des agents</h1>
-    <p>Chaque employé est une vraie session Claude Code qui travaille sur votre machine.</p>
+    <p id="question">Quel bureau voulez-vous ouvrir ?</p>
+    <div id="offices">
+      <button id="real" autofocus><b>Mes vrais agents</b><span>De vraies sessions Claude Code, qui utilisent votre quota.</span></button>
+      <button id="demo"><b>La démo</b><span>Douze faux agents, sans rien consommer.</span></button>
+    </div>
+    <div id="pause" hidden><button id="enter">Reprendre</button><button id="switch">Changer de bureau</button></div>
     <dl>
       <dt>Z Q S D</dt><dd>Se déplacer, <b>Maj</b> pour courir</dd>
       <dt>E</dt><dd>Inspecter, recruter, prendre, lancer</dd>
@@ -39,7 +44,6 @@
       <dt>Clic</dt><dd>Frapper (<b>0</b> pour ranger l'arme)</dd>
       <dt>M</dt><dd>Couper les voix et les sons</dd>
     </dl>
-    <button id="enter" autofocus>Entrer dans le bureau</button>
   </dialog>
 
   <dialog id="inspect" aria-label="Rapports">

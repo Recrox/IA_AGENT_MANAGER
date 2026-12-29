@@ -5,15 +5,17 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createOffice, parseUsage } from '../server.js';
+import { openDemo } from '../demo/office.js';
 
-const claude = path.join(import.meta.dirname, 'fake-claude.js');
+process.env.FAKE_DELAY = '5';
+const claude = path.join(import.meta.dirname, '../demo/fake-claude.js');
 
 async function open(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-'));
-  const office = createOffice({ dataDir: path.join(dir, 'data'), claude });
+  const office = createOffice({ dataDir: path.join(dir, 'data'), claude, openDemo });
   await new Promise((resolve) => office.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${office.server.address().port}`;
-  t.after(() => { office.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  t.after(async () => { await office.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const call = async (method, url, body, headers = {}) => {
     const res = await fetch(base + url, { method, headers: { ...(body && { 'content-type': 'application/json' }), ...headers }, body: body && JSON.stringify(body) });
     return { status: res.status, type: res.headers.get('content-type'), data: await res.json().catch(() => null) };
@@ -31,12 +33,25 @@ async function open(t) {
   return { dir, base, call, reports, hire, office };
 }
 
-async function agentView(base, id) {
-  const reader = (await fetch(`${base}/api/events`)).body.pipeThrough(new TextDecoderStream()).getReader();
+async function officeState(base) {
+  const reader = (await fetch(`${base}/events`)).body.pipeThrough(new TextDecoderStream()).getReader();
   const { value } = await reader.read();
   await reader.cancel();
-  return JSON.parse(value.split('data: ')[1]).agents.find((a) => a.id === id);
+  return JSON.parse(value.split('data: ')[1]);
 }
+
+test('the demo and the real office never mix', async (t) => {
+  const { base, call, hire } = await open(t);
+  const { id } = await hire();
+  const demo = await officeState(`${base}/demo/api`);
+  assert.equal(demo.agents.length, 12);
+  assert.equal(demo.outdated, false);
+  assert.equal((await call('GET', '/demo/api/license')).data.organisation, 'Studio de démonstration');
+  assert.deepEqual((await officeState(`${base}/api`)).agents.map((a) => a.id), [id]);
+  assert.equal((await call('DELETE', `/api/agents/${demo.agents[0].id}`)).status, 404);
+  assert.equal((await call('DELETE', `/demo/api/agents/${demo.agents[0].id}`)).status, 200);
+  assert.equal((await call('POST', '/demo/api/agents', {}, { origin: 'https://evil.example' })).status, 403);
+});
 
 test('the licence shows what is left, without the e-mail address', async (t) => {
   const { call } = await open(t);
@@ -64,7 +79,7 @@ test('an agent works, reports, keeps its session and queues messages', async (t)
   assert.match(second.text, /16 caractères/);
   assert.equal(second.text.split('session=')[1], first.text.split('session=')[1]);
   // Two turns of one session: the totals are read, not added up again.
-  const { cost, tokens } = await agentView(base, id);
+  const { cost, tokens } = (await officeState(`${base}/api`)).agents.find((a) => a.id === id);
   assert.equal(cost, 0.04);
   assert.deepEqual(tokens, { input: 2000, cached: 10000, output: 600 });
   const image = await fetch(`${base}/api/agents/${id}/images/${first.id}/0`);

@@ -24,6 +24,7 @@ export function deskPlace(index) {
   const side = turn ? -1 : 1;
   return { x: COLUMNS[index % COLUMNS.length], z, turn, seat: { x: COLUMNS[index % COLUMNS.length] + 0.1 * side, z: z + 1.16 * side }, aisle: z + 2.7 * side };
 }
+export const DESKS = COLUMNS.length * ROWS.length;
 export const SEATS = [-3, -1, 1, 3].map((x) => ({ x, z: -19.3 }));
 
 export const colliders = [];

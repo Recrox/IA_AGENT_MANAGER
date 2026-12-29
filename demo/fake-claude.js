@@ -11,7 +11,7 @@ const say = (event) => console.log(JSON.stringify(event));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const resumed = process.argv[process.argv.indexOf('--resume') + 1];
 const session_id = process.argv.includes('--resume') ? resumed : `fake-${process.pid}`;
-const speed = Number(process.env.FAKE_DELAY ?? 5);
+const speed = Number(process.env.FAKE_DELAY ?? 6000);
 
 function picture() {
   const [w, h] = [320, 180];

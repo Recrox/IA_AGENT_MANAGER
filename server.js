@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const DESKS = 24;
+const DESKS = 24; // same as the layout in public/office.js
 const MAX_REPORTS = 50;
 const MODES = ['acceptEdits', 'auto', 'plan'];
 const MODELS = ['', 'haiku', 'sonnet', 'opus', 'fable'];
@@ -17,6 +17,10 @@ const TYPES = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
 };
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
+
+// The page is read from disk but this program stays in memory: after an update, both must match again.
+const codeDate = () => fs.statSync(fileURLToPath(import.meta.url)).mtimeMs;
+const startedWith = codeDate();
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -94,11 +98,12 @@ export function parseUsage(output) {
   return limits;
 }
 
-export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findClaude() } = {}) {
+export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findClaude(), base = '/api', openDemo } = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const state = { projects: [], agents: [] };
   const running = new Map();
   const clients = new Set();
+  let demo = null;
 
   if (fs.existsSync(stateFile)) Object.assign(state, JSON.parse(fs.readFileSync(stateFile, 'utf8')));
   for (const agent of state.agents) {
@@ -125,7 +130,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
       tokens: { input: sum('input'), cached: sum('cached'), output: sum('output') },
       reportCount: reports.length,
       last: last && { text: last.text.slice(0, 400), date: last.date, status: last.status, denied: last.denied },
-      image: withImage && `/api/agents/${agent.id}/images/${withImage.id}/0`,
+      image: withImage && `${base}/agents/${agent.id}/images/${withImage.id}/0`,
     };
   }
 
@@ -362,19 +367,20 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
 
     let pathname;
     try { pathname = decodeURIComponent(new URL(req.url, `http://${host}`).pathname); } catch { throw new HttpError(400, 'Adresse invalide'); }
-    const parts = pathname.split('/').slice(1);
+    // The demo office is only created when someone asks for it.
+    if (openDemo && pathname.startsWith('/demo/')) return (await (demo ??= openDemo())).route(req, res);
     const json = (status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
-    if (parts[0] !== 'api') {
+    if (!pathname.startsWith(`${base}/`)) {
       if (req.method !== 'GET') throw new HttpError(405, 'Méthode refusée');
       return sendStatic(res, pathname);
     }
 
-    const [, resource, id, action, reportId, index] = parts;
+    const [resource, id, action, reportId, index] = pathname.slice(base.length + 1).split('/');
     const key = `${req.method} ${resource}${id ? '/:id' : ''}${action ? `/${action}` : ''}`;
     switch (key) {
       case 'GET events':
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-        res.write(`event: state\ndata: ${JSON.stringify({ projects: state.projects, agents: state.agents.map(view), desks: DESKS })}\n\n`);
+        res.write(`event: state\ndata: ${JSON.stringify({ projects: state.projects, agents: state.agents.map(view), outdated: codeDate() !== startedWith })}\n\n`);
         clients.add(res);
         return req.on('close', () => clients.delete(res));
       case 'GET license': return json(200, await getLicense());
@@ -426,8 +432,8 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
   });
 
   return {
-    server,
-    close() {
+    server, route, saveProject, hire,
+    async close() {
       for (const [id, turn] of running) {
         kill(turn);
         state.agents.find((a) => a.id === id).status = 'stopped';
@@ -436,13 +442,14 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
       if (state.agents.length) save();
       for (const res of clients) res.end();
       server.close();
+      await (await demo)?.close();
     },
   };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 4317);
-  const office = createOffice();
+  const office = createOffice({ openDemo: async () => (await import('./demo/office.js')).openDemo() });
   office.server.listen(port, '127.0.0.1', () => console.log(`Le bureau est ouvert : http://localhost:${port}`));
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { office.close(); process.exit(0); });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, async () => { await office.close(); process.exit(0); });
 }

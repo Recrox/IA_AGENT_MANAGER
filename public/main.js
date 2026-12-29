@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Kit, Panel } from './kit.js';
-import { buildOffice, deskPlace, drawDeskSign, drawLicense, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, SEATS, STATUS } from './office.js';
+import { buildOffice, deskPlace, drawDeskSign, drawLicense, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, DESKS, SEATS, STATUS } from './office.js';
 import { Person } from './people.js';
-import { $, api, createUi, element, sentence, MODES } from './ui.js';
+import { $, address, api, createUi, useDemo, element, sentence, MODES } from './ui.js';
 
 const agents = new Map();
 const projects = new Map();
@@ -49,24 +49,20 @@ addEventListener('resize', () => { ratio = Math.min(devicePixelRatio, 2); resize
 resize();
 
 // --- Office, desks and project screens ---
-let office;
-let desks = [];
-function furnish(count) {
-  office = buildOffice(scene, count);
-  // Furniture never moves: its shadows are computed once.
-  renderer.shadowMap.needsUpdate = true;
-  desks = [...Array(count).keys()].map((index) => {
-    const place = deskPlace(index);
-    const group = new THREE.Group();
-    group.position.set(place.x, 0, place.z);
-    group.rotation.y = place.turn;
-    const sign = new Panel(2.1, 0.44, 512, drawDeskSign(null));
-    sign.position.set(0, 1.5, 0.03);
-    group.add(sign);
-    scene.add(group);
-    return { index, place, group, sign, screen: null };
-  });
-}
+const office = buildOffice(scene, DESKS);
+// Furniture never moves: its shadows are computed once.
+renderer.shadowMap.needsUpdate = true;
+const desks = [...Array(DESKS).keys()].map((index) => {
+  const place = deskPlace(index);
+  const group = new THREE.Group();
+  group.position.set(place.x, 0, place.z);
+  group.rotation.y = place.turn;
+  const sign = new Panel(2.1, 0.44, 512, drawDeskSign(null));
+  sign.position.set(0, 1.5, 0.03);
+  group.add(sign);
+  scene.add(group);
+  return { index, place, group, sign, screen: null };
+});
 
 function paintDesk(agent) {
   const desk = desks[agent.desk];
@@ -110,11 +106,11 @@ function paintLicense() {
 }
 async function readLicense() {
   try { [license, licenseError] = [await api('GET', 'license'), '']; } catch (error) { licenseError = error.message; }
-  if (office) paintLicense();
+  paintLicense();
   return license;
 }
 // Kept fresh only while someone is there to read it.
-setInterval(() => { if (player.z > 9 && !document.hidden && Date.now() - new Date(license?.date ?? 0) > 60_000) readLicense(); }, 3000);
+setInterval(() => { if (chosen && player.z > 9 && !document.hidden && Date.now() - new Date(license?.date ?? 0) > 60_000) readLicense(); }, 3000);
 
 // Screens are repainted at most four times per second, and only when something changed.
 const dirty = new Set();
@@ -414,6 +410,19 @@ document.addEventListener('pointerlockchange', () => {
 for (const dialog of document.querySelectorAll('dialog:not(#start)')) dialog.addEventListener('close', () => { if (!ui.open) setTimeout(() => ui.open || lock()); });
 $('#start').addEventListener('cancel', (event) => event.preventDefault());
 $('#enter').onclick = () => { $('#start').close(); lock(); };
+$('#switch').onclick = () => location.reload();
+let chosen = false;
+for (const id of ['real', 'demo']) $(`#${id}`).onclick = () => {
+  chosen = true;
+  if (id === 'demo') useDemo();
+  $('#mode').hidden = id !== 'demo';
+  $('#offices').hidden = true;
+  $('#pause').hidden = false;
+  $('#question').textContent = 'En pause. Vos agents continuent de travailler.';
+  connect();
+  $('#start').close();
+  lock();
+};
 canvas.addEventListener('mousedown', () => { if (!locked()) lock(); else if (!talk) strike(); });
 document.addEventListener('mousemove', (event) => {
   if (!locked() || talk) return;
@@ -477,21 +486,23 @@ function remove(id) {
   projectsDirty = true;
   ui.refresh();
 }
-const events = new EventSource('/api/events');
-events.addEventListener('state', ({ data }) => {
-  const state = JSON.parse(data);
-  if (!office) furnish(state.desks);
-  ui.notify('');
-  for (const project of state.projects) projects.set(project.name, project);
-  for (const id of [...agents.keys()]) if (!state.agents.some((a) => a.id === id)) remove(id);
-  state.agents.forEach(update);
-  projectsDirty = true;
-  readLicense();
-});
-events.addEventListener('agent', ({ data }) => update(JSON.parse(data)));
-events.addEventListener('fired', ({ data }) => remove(JSON.parse(data).id));
-events.addEventListener('project', ({ data }) => { const project = JSON.parse(data); projects.set(project.name, project); projectsDirty = true; });
-events.onerror = () => ui.notify('Serveur injoignable, nouvelle tentative…', true);
+const RESTART = 'Le bureau a été mis à jour : arrêtez le serveur (Ctrl+C) puis relancez « npm start ».';
+function connect() {
+  const events = new EventSource(address('events'));
+  events.addEventListener('state', ({ data }) => {
+    const state = JSON.parse(data);
+    ui.notify(state.outdated ? RESTART : '', true);
+    for (const project of state.projects) projects.set(project.name, project);
+    for (const id of [...agents.keys()]) if (!state.agents.some((a) => a.id === id)) remove(id);
+    state.agents.forEach(update);
+    projectsDirty = true;
+    readLicense();
+  });
+  events.addEventListener('agent', ({ data }) => update(JSON.parse(data)));
+  events.addEventListener('fired', ({ data }) => remove(JSON.parse(data).id));
+  events.addEventListener('project', ({ data }) => { const project = JSON.parse(data); projects.set(project.name, project); projectsDirty = true; });
+  events.onerror = () => ui.notify(events.readyState === EventSource.CLOSED ? RESTART : 'Serveur injoignable, nouvelle tentative…', true);
+}
 
 // --- Loop ---
 let last = performance.now();
@@ -516,7 +527,7 @@ function frame(now) {
   weapon.mesh.visible = !talk && (weapon !== WEAPONS.fists || swing > 0);
   weapon.mesh.position.set(0, Math.sin(player.bob) * 0.006, weapon === WEAPONS.pistol ? push * 0.05 : -push * 0.18);
   weapon.mesh.rotation.set(weapon === WEAPONS.bat ? -push * 0.9 : weapon === WEAPONS.pistol ? push * 0.12 : 0, weapon === WEAPONS.bat ? push * 0.5 : 0, 0);
-  if (office) showPrompt();
+  showPrompt();
   renderer.render(scene, camera);
 
   // Lowers the resolution when the machine cannot keep up.

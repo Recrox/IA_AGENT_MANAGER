@@ -5,8 +5,13 @@ export const MODES = { acceptEdits: 'Modifie les fichiers', auto: 'Auto (command
 const NAMES = ['Finn', 'Rose', 'Quinn', 'Tess', 'Hugo', 'Milo', 'Ada', 'Grace', 'Ravi', 'Zoé', 'Olive', 'Vera', 'Arlo', 'Hank', 'Nina', 'Théo', 'Lou', 'Sacha', 'Iris', 'Marius', 'Jade', 'Oscar', 'Léa', 'Noé'];
 const FRESH = '\u0000new';
 
+// "/api" for the real office, "/demo/api" for the demo.
+let base = '/api';
+export const useDemo = () => { base = '/demo/api'; };
+export const address = (url) => `${base}/${url}`;
+
 export async function api(method, url, body) {
-  const response = await fetch(`/api/${url}`, { method, headers: body && { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const response = await fetch(address(url), { method, headers: body && { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);
   return data;
@@ -45,7 +50,7 @@ export function createUi({ agents, projects, visit, fired }) {
     $('#facts').textContent = report ? [`${report.seconds} s de travail`, report.files.length && plural(report.files.length, 'fichier modifié', 'fichiers modifiés'), report.denied.length && plural(report.denied.length, 'action refusée', 'actions refusées')].filter(Boolean).join(', ') : '';
     $('#summary').textContent = report ? sentence(report.text) : 'Aucun rapport pour le moment.';
     $('#shot').replaceChildren(...(report?.images.length
-      ? report.images.map((name, i) => element('img', '', { src: `/api/agents/${agent.id}/images/${report.id}/${i}`, alt: name }))
+      ? report.images.map((name, i) => element('img', '', { src: address(`agents/${agent.id}/images/${report.id}/${i}`), alt: name }))
       : [element('pre', report ? `> ${report.task}` : agent.task ? `> ${agent.task}` : '> en attente de consigne')]));
     $('#full').textContent = report ? [report.text, report.images.length && `Captures\n${report.images.join('\n')}`, report.files.length && `Fichiers modifiés\n${report.files.join('\n')}`, report.denied.length && `Actions refusées\n${report.denied.join('\n')}`].filter(Boolean).join('\n\n') : '';
     $('#full').scrollTop = 0;
