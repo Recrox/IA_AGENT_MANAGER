@@ -1,12 +1,17 @@
 {
   "name": "ia-agent-manager",
-  "version": "1.0.0",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.js",
     "demo": "node test/demo.js",
     "test": "node --test test/server.test.js"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
   }
 }

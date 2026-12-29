@@ -3,6 +3,46 @@
 Un bureau 3D dans le navigateur pour gérer ses propres agents Claude Code, inspiré du bureau virtuel de xQc
 ([vidéo de référence](https://www.youtube.com/watch?v=nSFzKa_uxjo)).
 
+![Le bullpen, avec les agents à leur poste](docs/bullpen.jpg)
+
+![Une réunion avec quatre agents](docs/reunion.jpg)
+
+## Démarrer
+
+Il faut [Node.js](https://nodejs.org) 22 ou plus et [Claude Code](https://claude.com/claude-code) installé et connecté.
+
+```sh
+npm install
+npm start
+```
+
+Ouvrez ensuite http://localhost:4317, approchez-vous d'un poste libre et appuyez sur `E` pour recruter.
+Pour visiter sans rien consommer, `npm run demo` ouvre le même bureau avec de faux agents.
+
+| Touche | Action |
+|---|---|
+| `Z` `Q` `S` `D`, `Maj` | Marcher, courir |
+| `E` | Inspecter un agent, recruter, prendre une arme, lancer un projet |
+| `F` | Parler : progrès, blocages, revue de code, challenger, féliciter, autonomie, consigne libre |
+| `C` | Inviter en réunion, ou renvoyer à son poste |
+| `Tab` | Annuaire : aller voir, rapports, interrompre, licencier |
+| Clic, `0` | Frapper, ranger l'arme |
+| `M` | Couper le son |
+
+## Bon à savoir
+
+- **Coût.** Une consigne, « Revue de code » et « Challenger » lancent un vrai tour de Claude. « Progrès », « Blocages » et « Féliciter » ne consomment rien.
+- **Autonomie.** *Modifie les fichiers* : les commandes non autorisées sont refusées et l'agent lève la main. *Auto* : Claude Code décide lui-même des commandes sûres. *Lecture seule* : rien n'est modifié.
+- **Même dossier.** Deux agents du même projet travaillent dans le même dossier et peuvent se gêner. Donnez-leur des fichiers distincts, ou un projet par copie du dépôt.
+- **Données.** L'équipe et ses rapports sont dans `data/`, qui n'est jamais envoyé sur Git.
+- **Réglages.** `PORT` change le port, `CLAUDE_BIN` indique où se trouve Claude Code.
+
+## Versions
+
+À chaque push sur `main`, GitHub lance les tests, calcule la version, met à jour `CHANGELOG.md` et publie une release.
+Le message de commit décide : `fix:` pour un correctif, `feat:` pour une nouveauté, `BREAKING CHANGE:` pour une rupture.
+Faites `git pull` avant de reprendre le travail, car la release ajoute un commit.
+
 ## Le prompt
 
 > Construis, dans le navigateur, un bureau virtuel 3D à la première personne pour gérer mes propres agents IA,
@@ -19,7 +59,7 @@ Un bureau 3D dans le navigateur pour gérer ses propres agents Claude Code, insp
 > - *Studio* : un grand écran par projet pour lancer le jeu ou le site.
 >
 > **Les interactions.**
-> - `E` inspecter : captures d'écran, date, statut, `A`/`D` pour parcourir les rapports.
+> - `E` inspecter : captures d'écran, date, statut, `←`/`→` pour parcourir les rapports.
 > - `F` parler : 1 Progrès, 2 Blocages, 3 Revue de code, 4 Challenger, 5 Féliciter, ou une consigne libre.
 > - `C` inviter en réunion : l'agent se lève et marche jusqu'à sa place.
 > - `Tab` annuaire de tous les agents.

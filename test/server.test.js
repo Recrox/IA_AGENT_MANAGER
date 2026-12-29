@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { createOffice } from '../server.js';
+
+const claude = path.join(import.meta.dirname, 'fake-claude.js');
+
+async function open(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-'));
+  const office = createOffice({ dataDir: path.join(dir, 'data'), claude });
+  await new Promise((resolve) => office.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${office.server.address().port}`;
+  t.after(() => { office.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const call = async (method, url, body, headers = {}) => {
+    const res = await fetch(base + url, { method, headers: { ...(body && { 'content-type': 'application/json' }), ...headers }, body: body && JSON.stringify(body) });
+    return { status: res.status, type: res.headers.get('content-type'), data: await res.json().catch(() => null) };
+  };
+  const reports = async (id, count) => {
+    for (let i = 0; i < 200; i++) {
+      const { data } = await call('GET', `/api/agents/${id}/reports`);
+      if (data.length >= count) return data;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.fail(`never reached ${count} reports`);
+  };
+  await call('POST', '/api/projects', { name: 'Jeu', cwd: dir });
+  const hire = async (extra = {}) => (await call('POST', '/api/agents', { name: 'Finn', role: 'Météo', project: 'Jeu', mode: 'acceptEdits', model: '', ...extra })).data;
+  return { dir, base, call, reports, hire, office };
+}
+
+test('an agent works, reports, keeps its session and queues messages', async (t) => {
+  const { call, reports, hire, base } = await open(t);
+  const { id } = await hire({ task: 'Fais une IMAGE' });
+  await call('POST', `/api/agents/${id}/message`, { text: 'é"&|%PATH% suite' });
+  const [second, first] = await reports(id, 2);
+  assert.equal(first.status, 'done');
+  assert.deepEqual(first.files, ['src/level.js']);
+  assert.equal(first.images.length, 1);
+  assert.match(second.text, /16 caractères/);
+  assert.equal(second.text.split('session=')[1], first.text.split('session=')[1]);
+  const image = await fetch(`${base}/api/agents/${id}/images/${first.id}/0`);
+  assert.equal(image.headers.get('content-type'), 'image/png');
+  assert.equal((await fetch(`${base}/api/agents/${id}/images/${first.id}/9`)).status, 404);
+});
+
+test('denied tools, failures and interruptions get their own status', async (t) => {
+  const { call, reports, hire } = await open(t);
+  const { id } = await hire({ task: 'BLOQUE' });
+  assert.deepEqual((await reports(id, 1))[0].denied, ['Bash npm publish']);
+  assert.equal((await call('POST', `/api/agents/${id}/mode`, { mode: 'auto' })).status, 200);
+  assert.equal((await call('POST', `/api/agents/${id}/mode`, { mode: 'bypassPermissions' })).status, 400);
+  await call('POST', `/api/agents/${id}/message`, { text: 'ERREUR' });
+  assert.equal((await reports(id, 2))[0].status, 'error');
+  await call('POST', `/api/agents/${id}/message`, { text: 'LONG' });
+  await call('POST', `/api/agents/${id}/message`, { text: 'jamais lancé' });
+  await call('POST', `/api/agents/${id}/stop`, {});
+  assert.equal((await reports(id, 3))[0].status, 'stopped');
+  assert.equal((await call('GET', `/api/agents/${id}/reports`)).data.length, 3);
+  assert.equal((await call('DELETE', `/api/agents/${id}`)).status, 200);
+  assert.equal((await call('GET', `/api/agents/${id}/reports`)).status, 404);
+});
+
+test('other sites, bad input and paths outside public are refused', async (t) => {
+  const { call, base, dir } = await open(t);
+  const agent = { name: 'X', role: 'Y', project: 'Jeu', mode: 'acceptEdits', model: '' };
+  assert.equal((await call('POST', '/api/agents', agent, { origin: 'https://evil.example' })).status, 403);
+  const rebound = await new Promise((resolve) => http.get(`${base}/api/events`, { headers: { host: 'evil.example' } }, (res) => { res.resume(); resolve(res.statusCode); }));
+  assert.equal(rebound, 403);
+  assert.equal((await fetch(`${base}/api/agents`, { method: 'POST', body: JSON.stringify(agent) })).status, 415);
+  assert.equal((await call('POST', '/api/agents', { ...agent, mode: 'bypassPermissions' })).status, 400);
+  assert.equal((await call('POST', '/api/agents', { ...agent, model: '--help' })).status, 400);
+  assert.equal((await call('POST', '/api/projects', { name: 'Z', cwd: 'relatif' })).status, 400);
+  assert.equal((await call('POST', '/api/projects', { name: 'Z', cwd: dir, url: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await fetch(`${base}/..%2fserver.js`)).status, 404);
+  assert.equal((await fetch(`${base}/three/..%2f..%2fserver.js`)).status, 404);
+  assert.equal((await fetch(`${base}/%`)).status, 400);
+});
+
+test('agents survive a restart and a missing CLI is reported', async (t) => {
+  const { dir, hire, reports } = await open(t);
+  const { id } = await hire({ task: 'ok' });
+  await reports(id, 1);
+  const again = createOffice({ dataDir: path.join(dir, 'data'), claude: 'no-such-claude-binary' });
+  await new Promise((resolve) => again.server.listen(0, '127.0.0.1', resolve));
+  t.after(() => again.close());
+  const url = `http://127.0.0.1:${again.server.address().port}/api/agents/${id}`;
+  await fetch(`${url}/message`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"text":"coucou"}' });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const list = await (await fetch(`${url}/reports`)).json();
+  assert.equal(list.length, 2);
+  assert.equal(list[0].status, 'error');
+  assert.match(list[0].text, /Impossible de lancer/);
+});

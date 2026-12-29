@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bureau des agents</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <canvas id="view" aria-label="Bureau en 3D"></canvas>
+
+  <div id="hud">
+    <i id="aim"></i>
+    <div id="corner" class="plate"><b>Tab</b> Annuaire<br><span id="weapon"></span></div>
+    <div id="banner" class="plate" role="status" hidden></div>
+    <div id="speech" aria-live="polite" hidden><b></b><p></p></div>
+    <div id="prompt" class="plate" hidden><p></p><small></small></div>
+  </div>
+
+  <section id="talk" class="plate" aria-label="Conversation" hidden>
+    <blockquote><b></b><p></p><small></small></blockquote>
+    <header><span id="speaker"></span><small id="turns"></small><small><kbd>E</kbd> Terminer</small></header>
+    <div id="choices"></div>
+    <form id="say" hidden><label for="words"></label><input id="words" maxlength="20000" autocomplete="off"></form>
+  </section>
+
+  <dialog id="start">
+    <h1>Bureau des agents</h1>
+    <p>Chaque employé est une vraie session Claude Code qui travaille sur votre machine.</p>
+    <dl>
+      <dt>Z Q S D</dt><dd>Se déplacer, <b>Maj</b> pour courir</dd>
+      <dt>E</dt><dd>Inspecter, recruter, prendre, lancer</dd>
+      <dt>F</dt><dd>Parler à un agent</dd>
+      <dt>C</dt><dd>L'inviter en réunion</dd>
+      <dt>Tab</dt><dd>Annuaire de l'équipe</dd>
+      <dt>Clic</dt><dd>Frapper (<b>0</b> pour ranger l'arme)</dd>
+      <dt>M</dt><dd>Couper les voix et les sons</dd>
+    </dl>
+    <button id="enter" autofocus>Entrer dans le bureau</button>
+  </dialog>
+
+  <dialog id="inspect" aria-label="Rapports">
+    <header><span id="who"></span><small id="feed"></small></header>
+    <div id="sheet">
+      <div id="shot"></div>
+      <aside><h2></h2><h3></h3><p id="state"></p><time></time><p id="facts"></p></aside>
+      <p id="summary"></p>
+    </div>
+    <div id="full" tabindex="0"></div>
+    <footer><span><kbd>←</kbd> <kbd>→</kbd> Rapports</span><span><kbd>↑</kbd> <kbd>↓</kbd> Lire la suite</span><button data-close>Retour au bureau</button><span id="page"></span></footer>
+  </dialog>
+
+  <dialog id="directory" aria-label="Annuaire">
+    <header><h2>Annuaire</h2><button id="new">Recruter</button><button data-close>Fermer</button></header>
+    <table><thead><tr><th>Agent</th><th>Projet</th><th>Statut</th><th>En ce moment</th><th>Coût</th><th></th></tr></thead><tbody></tbody></table>
+    <p id="nobody">Personne pour l'instant. Recrutez votre premier agent.</p>
+  </dialog>
+
+  <dialog id="hire" aria-label="Recruter">
+    <form method="dialog">
+      <h2>Recruter un agent</h2>
+      <div class="pair"><label>Nom<input name="name" required maxlength="20"></label>
+      <label>Rôle<input name="role" required maxlength="60" placeholder="Éclairage, tests, API…"></label></div>
+      <label>Projet<select name="project"></select></label>
+      <fieldset id="fresh">
+        <label>Nom du projet<input name="projectName" maxlength="40"></label>
+        <label>Dossier (chemin complet)<input name="cwd" placeholder="C:\Users\moi\repos\mon-jeu"></label>
+        <label>Adresse pour le lancer (facultatif)<input name="url" type="url" placeholder="http://localhost:5173"></label>
+      </fieldset>
+      <div class="pair"><label>Modèle<select name="model"><option value="">Par défaut</option><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option><option value="fable">Fable</option></select></label>
+      <label>Autonomie<select name="mode"></select></label></div>
+      <label>Première consigne (facultatif)<textarea name="task" rows="3" maxlength="20000"></textarea></label>
+      <p class="error" role="alert"></p>
+      <footer><button type="submit">Recruter</button><button type="button" data-close>Annuler</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>

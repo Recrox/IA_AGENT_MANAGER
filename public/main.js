@@ -1,0 +1,516 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Kit, Panel } from './kit.js';
+import { buildOffice, deskPlace, drawDeskSign, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, SEATS, STATUS } from './office.js';
+import { Person } from './people.js';
+import { $, api, createUi, element, sentence, MODES } from './ui.js';
+
+const agents = new Map();
+const projects = new Map();
+const people = new Map();
+
+// --- Rendering ---
+const canvas = $('#view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0d1a20');
+const generator = new THREE.PMREMGenerator(renderer);
+scene.environment = generator.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+generator.dispose();
+scene.add(new THREE.HemisphereLight('#eaf4ff', '#2b57a0', 0.7));
+const sun = new THREE.DirectionalLight('#ffffff', 1.5);
+sun.position.set(2.5, 20, -3);
+sun.target.position.set(-1, 0, -6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 18, bottom: -18, near: 1, far: 40 });
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+let ratio = Math.min(devicePixelRatio, 2);
+function resize() {
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', () => { ratio = Math.min(devicePixelRatio, 2); resize(); });
+resize();
+
+// --- Office, desks and project screens ---
+let office;
+let desks = [];
+function furnish(count) {
+  office = buildOffice(scene, count);
+  // Furniture never moves: its shadows are computed once.
+  renderer.shadowMap.needsUpdate = true;
+  desks = [...Array(count).keys()].map((index) => {
+    const place = deskPlace(index);
+    const group = new THREE.Group();
+    group.position.set(place.x, 0, place.z);
+    group.rotation.y = place.turn;
+    const sign = new Panel(2.1, 0.44, 512, drawDeskSign(null));
+    sign.position.set(0, 1.5, 0.03);
+    group.add(sign);
+    scene.add(group);
+    return { index, place, group, sign, screen: null };
+  });
+}
+
+function paintDesk(agent) {
+  const desk = desks[agent.desk];
+  desk.sign.paint(drawDeskSign(agent));
+  if (!desk.screen) {
+    desk.screen = new Panel(0.88, 0.5, 640);
+    desk.screen.position.set(-0.12, 1.09, 0.24);
+    desk.group.add(desk.screen);
+  }
+  desk.screen.paint(drawScreen(agent, projects.get(agent.project).color, agent.image && loadImage(agent.image, () => agents.has(agent.id) && dirty.add(agent.id))));
+}
+
+const walls = [];
+const WALL_SPOTS = [[-24.85, -3.6, 1], [-24.85, 0, 1], [-24.85, 3.6, 1], [-21.5, -5.85, 0], [-17, -5.85, 0], [-21.5, 5.85, 2], [-17, 5.85, 2]];
+function paintProjects() {
+  // shortcut: seven project screens, add a second studio wall beyond that.
+  [...projects.values()].slice(0, WALL_SPOTS.length).forEach((project, i) => {
+    if (!walls[i]) {
+      const [x, z, side] = WALL_SPOTS[i];
+      const panel = new Panel(3.4, 2.3, 768);
+      panel.position.set(x, 1.6, z);
+      panel.rotation.y = side * Math.PI / 2;
+      const frame = new Kit().soft(3.56, 2.46, 0.06, 0.02, '#14263f', 0, 0, -0.04).mesh();
+      panel.add(frame);
+      scene.add(panel);
+      walls[i] = { panel, x, z };
+    }
+    const team = [...agents.values()].filter((a) => a.project === project.name);
+    const latest = team.filter((a) => a.image).sort((a, b) => b.last.date.localeCompare(a.last.date))[0];
+    walls[i].project = project;
+    walls[i].panel.paint(drawProject(project, team, latest && loadImage(latest.image, () => { projectsDirty = true; })));
+  });
+}
+
+// Screens are repainted at most four times per second, and only when something changed.
+const dirty = new Set();
+let projectsDirty = false;
+setInterval(() => {
+  for (const id of dirty) if (agents.has(id)) paintDesk(agents.get(id));
+  if (dirty.size || projectsDirty) { paintProjects(); paintMeeting(); }
+  dirty.clear();
+  projectsDirty = false;
+}, 250);
+
+// --- Meeting: seat number to agent id ---
+const seats = [null, null, null, null];
+const present = () => seats.filter((id) => id && people.get(id).seat !== null && !people.get(id).walking);
+function paintMeeting() {
+  const agent = agents.get(talk?.id) ?? agents.get(present()[0]);
+  office.plates.forEach((plate, i) => plate.paint(nameplate(agents.get(seats[i])?.name ?? `0${i + 1}`)));
+  office.meetingScreen.paint(agent
+    ? drawScreen(agent, projects.get(agent.project).color, agent.image && loadImage(agent.image, () => { projectsDirty = true; }))
+    : nameplate('Salle de réunion', '#7e95a3', '#0c1518'));
+}
+function invite(agent) {
+  const taken = seats.indexOf(agent.id);
+  if (taken >= 0) { seats[taken] = null; speak(agent, 'Je retourne à mon poste.'); }
+  else if (seats.includes(null)) { seats[seats.indexOf(null)] = agent.id; speak(agent, "D'accord, j'arrive en réunion."); }
+  else return ui.notify('Les quatre places sont prises.');
+  projectsDirty = true;
+}
+function callMeeting() {
+  if (seats.some(Boolean)) { seats.fill(null); projectsDirty = true; return ui.notify('Réunion terminée, tout le monde retourne à son poste.'); }
+  // Those who need the boss come first.
+  const rank = { blocked: 0, error: 1, working: 2 };
+  const team = [...agents.values()].sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3)).slice(0, 4);
+  if (!team.length) return ui.notify("Recrutez d'abord un agent.");
+  team.forEach((agent, i) => { seats[i] = agent.id; });
+  speak(team[0], 'Tout le monde en salle de réunion !');
+  projectsDirty = true;
+}
+
+// --- Voices and sounds ---
+let muted = false;
+let voices = [];
+const loadVoices = () => { voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('fr') && v.localService); };
+loadVoices();
+speechSynthesis.addEventListener('voiceschanged', loadVoices);
+let speechTimer;
+function speak(agent, line) {
+  if (!line) return;
+  $('#speech b').textContent = agent.name;
+  $('#speech p').textContent = line;
+  $('#speech').hidden = Boolean(talk);
+  clearTimeout(speechTimer);
+  speechTimer = setTimeout(() => { $('#speech').hidden = true; }, 1800 + line.length * 55);
+  if (muted) return;
+  const person = people.get(agent.id);
+  const utterance = new SpeechSynthesisUtterance(line);
+  utterance.lang = 'fr-FR';
+  utterance.voice = voices[Math.floor(person.phase) % (voices.length || 1)] ?? null;
+  utterance.pitch = person.pitch;
+  utterance.rate = 1.1;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utterance);
+}
+
+let audio;
+function thud(length, tone, volume) {
+  if (muted) return;
+  audio ??= new AudioContext();
+  const buffer = audio.createBuffer(1, audio.sampleRate * length, audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 4;
+  const source = new AudioBufferSourceNode(audio, { buffer });
+  source.connect(new BiquadFilterNode(audio, { type: 'lowpass', frequency: tone })).connect(new GainNode(audio, { gain: volume })).connect(audio.destination);
+  source.start();
+}
+
+// --- Weapons ---
+const GLOVE = '#2a3138';
+function hand(kit, x, y, z) {
+  kit.soft(0.085, 0.075, 0.1, 0.03, GLOVE, x, y, z);
+  for (let i = 0; i < 4; i++) kit.capsule(0.011, 0.045, GLOVE, x - 0.032 + i * 0.021, y - 0.005, z - 0.062, 1.2, 0, 0);
+  return kit.capsule(0.043, 0.34, '#14181d', x, y - 0.075, z + 0.23, -1.25, 0, 0).ring(0.045, 0.006, '#e98b4a', x, y - 0.03, z + 0.09, 0.32, 0, 0);
+}
+const WEAPONS = {
+  fists: { label: 'Poings', range: 1.9, aim: 0.8, force: 1, delay: 0.35, mesh: hand(hand(new Kit(), -0.24, -0.25, -0.42), 0.24, -0.25, -0.42).mesh(), sound: [0.12, 700, 0.5] },
+  bat: { label: 'Batte', range: 2.5, aim: 0.75, force: 2, delay: 0.6, mesh: hand(hand(new Kit(), 0.12, -0.27, -0.42), 0.19, -0.2, -0.46).mesh(), sound: [0.18, 1100, 0.8] },
+  pistol: { label: 'Pistolet', range: 30, aim: 0.985, force: 2, delay: 0.4, mesh: hand(new Kit(), 0.2, -0.22, -0.42).mesh(), sound: [0.45, 3200, 0.7] },
+};
+const bat = batKit().mesh();
+bat.position.set(0.155, -0.24, -0.47);
+bat.rotation.set(-0.35, 0, 0.12);
+WEAPONS.bat.mesh.add(bat);
+const pistol = pistolKit().mesh();
+pistol.position.set(0.2, -0.155, -0.5);
+WEAPONS.pistol.mesh.add(pistol);
+for (const { mesh } of Object.values(WEAPONS)) { mesh.visible = false; camera.add(mesh); }
+let weapon = WEAPONS.fists;
+let swing = 0;
+function equip(name) {
+  weapon.mesh.visible = false;
+  weapon = WEAPONS[name];
+  $('#weapon').textContent = name === 'fists' ? 'Poings' : `${weapon.label}, 0 pour ranger`;
+}
+equip('fists');
+
+function strike() {
+  if (swing > 0) return;
+  swing = weapon.delay;
+  const target = lookAt([...people].filter(([, p]) => !p.down).map(([id, person]) => ({ id, person, x: person.x, y: person.eye, z: person.z })), weapon.range, weapon.aim);
+  if (target || weapon === WEAPONS.pistol) thud(...weapon.sound);
+  // Purely theatrical: the agent's real session is never touched.
+  if (target) speak(agents.get(target.id), target.person.hit(weapon.force));
+}
+
+// --- Player ---
+const player = { x: 0, z: 7.6, yaw: 0, pitch: -0.04, bob: 0 };
+const keys = new Set();
+const forward = new THREE.Vector3();
+function free(x, z) {
+  return !colliders.some((c) => x > c.x1 - 0.3 && x < c.x2 + 0.3 && z > c.z1 - 0.3 && z < c.z2 + 0.3);
+}
+function walk(dt) {
+  const ahead = keys.has('KeyW') + keys.has('ArrowUp') - keys.has('KeyS') - keys.has('ArrowDown');
+  const side = keys.has('KeyD') + keys.has('ArrowRight') - keys.has('KeyA') - keys.has('ArrowLeft');
+  if (!ahead && !side) return;
+  const step = ((keys.has('ShiftLeft') ? 6.5 : 3.6) * dt) / Math.hypot(ahead, side);
+  const [sin, cos] = [Math.sin(player.yaw), Math.cos(player.yaw)];
+  const x = player.x + (-sin * ahead + cos * side) * step;
+  const z = player.z + (-cos * ahead - sin * side) * step;
+  if (free(x, player.z)) player.x = x;
+  if (free(player.x, z)) player.z = z;
+  player.bob += step * 3.6;
+}
+
+// The closest thing to the centre of the view, within reach and not behind a wall.
+function lookAt(things, range, aim) {
+  let best = null;
+  let score = aim;
+  for (const thing of things) {
+    const [dx, dy, dz] = [thing.x - camera.position.x, thing.y - camera.position.y, thing.z - camera.position.z];
+    const distance = Math.hypot(dx, dy, dz);
+    if (distance > (thing.range ?? range)) continue;
+    const facing = (dx * forward.x + dy * forward.y + dz * forward.z) / distance;
+    if (facing > score && !blocked(camera.position.x, camera.position.z, thing.x, thing.z)) { best = thing; score = facing; }
+  }
+  return best;
+}
+
+function things() {
+  const list = [
+    { x: 0, y: 1, z: -13.9, range: 2.4, title: seats.some(Boolean) ? 'Réunion en cours' : 'Pupitre', keys: [...(present().length ? [['F', 'Parler']] : []), ['E', seats.some(Boolean) ? 'Terminer la réunion' : 'Convoquer une réunion']], e: callMeeting, f: () => present().length && startTalk(present()[0]) },
+    { x: 22.6, y: 1.4, z: -1.6, range: 2.6, title: 'Batte de baseball', keys: [['E', 'Prendre']], e: () => equip('bat') },
+    { x: 22.6, y: 1.5, z: 1.6, range: 2.6, title: 'Pistolet', keys: [['E', 'Prendre']], e: () => equip('pistol') },
+  ];
+  for (const { place, index } of desks) {
+    if (![...agents.values()].some((a) => a.desk === index)) list.push({ x: place.x, y: 1.1, z: place.z + Math.cos(place.turn) * 0.3, range: 2.4, title: 'Poste libre', keys: [['E', 'Recruter un agent']], e: () => overlay(() => ui.hire(index)) });
+  }
+  for (const [id, person] of people) {
+    const agent = agents.get(id);
+    list.push({ x: person.x, y: person.eye, z: person.z, range: 2.8, title: `${agent.name} / ${agent.role}`, note: STATUS[agent.status].label, keys: [['E', 'Inspecter'], ['F', 'Parler'], ['C', seats.includes(id) ? 'Renvoyer à son poste' : 'Inviter en réunion']], e: () => overlay(() => ui.inspect(agent)), f: () => startTalk(id), c: () => invite(agent) });
+  }
+  for (const { x, z, project } of walls) {
+    list.push({ x, y: 1.6, z, range: 4, title: project.name, note: project.url || 'Aucune adresse enregistrée', keys: [...(project.url ? [['E', 'Lancer']] : []), ['L', "Changer l'adresse"]], e: () => project.url && overlay(() => open(project.url, '_blank', 'noopener')), l: () => overlay(() => changeUrl(project)) });
+  }
+  return list;
+}
+function changeUrl(project) {
+  const url = prompt(`Adresse pour lancer ${project.name}`, project.url || 'http://localhost:5173');
+  if (url !== null) ui.attempt(api('POST', 'projects', { ...project, url: url.trim() }));
+}
+
+let focus = null;
+let promptText = '';
+function showPrompt() {
+  focus = talk || !locked() ? null : lookAt(things(), 3, 0.8);
+  const signature = focus ? JSON.stringify([focus.title, focus.note, focus.keys]) : '';
+  if (signature === promptText) return;
+  promptText = signature;
+  $('#prompt').hidden = !focus;
+  if (!focus) return;
+  $('#prompt p').textContent = focus.title + (focus.note ? ` · ${focus.note}` : '');
+  $('#prompt small').replaceChildren(...focus.keys.flatMap(([key, label]) => [element('b', key), ` ${label}`]));
+}
+
+// --- Conversation ---
+let talk = null;
+const ORDERS = {
+  review: 'Fais une revue de code critique de ton propre travail sur ce projet : bugs, cas limites, sécurité, simplifications. Ne modifie rien, donne les constats du plus grave au moins grave.',
+  challenge: "Remets ton travail en question : quelle hypothèse n'as-tu pas vérifiée, qu'est-ce qui risque de casser, et que ferais-tu autrement ? Vérifie ce que tu peux avant de répondre. Ne modifie rien.",
+};
+const CHOICES = [
+  ['Progrès', (a) => reply(a, a.status === 'working' ? `Je suis dessus : ${a.activity}` : a.last?.text ?? "Je n'ai encore reçu aucune consigne.")],
+  ['Blocages', (a) => reply(a, a.last?.denied.length ? `Il me manque une autorisation pour : ${a.last.denied.join(' ; ')}. Changez mon autonomie avec la touche 6, puis redemandez-moi.` : a.status === 'error' ? `J'ai échoué : ${a.last.text}` : 'Aucun blocage.')],
+  ['Revue de code', (a) => order(a, ORDERS.review, 'Je relis mon code.')],
+  ['Challenger', (a) => order(a, ORDERS.challenge, 'Bonne question, je vérifie.')],
+  ['Féliciter', (a) => { people.get(a.id).cheer = 2.5; reply(a, 'Merci patron !'); }],
+  ['Autonomie', (a) => {
+    const modes = Object.keys(MODES);
+    const mode = modes[(modes.indexOf(a.mode) + 1) % modes.length];
+    ui.attempt(api('POST', `agents/${a.id}/mode`, { mode }).then(() => reply(a, `Compris. Mon autonomie : ${MODES[mode]}.`)));
+  }],
+];
+function reply(agent, line) {
+  $('#talk blockquote b').textContent = agent.name;
+  $('#talk blockquote p').textContent = line;
+  $('#talk blockquote small').textContent = agent.last && agent.status !== 'working' ? `${STATUS[agent.status].label}, ${new Date(agent.last.date).toLocaleString('fr-FR')}` : STATUS[agent.status].label;
+  speak(agent, sentence(line));
+}
+const order = (agent, message, line) => ui.attempt(api('POST', `agents/${agent.id}/message`, { text: message }).then(() => talk?.id === agent.id && reply(agent, line)));
+
+function startTalk(id) {
+  const group = present();
+  talk = { id, group: group.includes(id) ? group : [id] };
+  keys.clear();
+  $('#talk').hidden = false;
+  $('#speech').hidden = true;
+  drawTalk();
+  reply(agents.get(id), agents.get(id).status === 'working' ? 'Oui, patron ? Je suis en plein travail.' : 'Oui, patron ?');
+  projectsDirty = true;
+}
+function endTalk() {
+  talk = null;
+  $('#talk').hidden = true;
+  $('#say').hidden = true;
+  $('#words').blur();
+  projectsDirty = true;
+}
+function drawTalk() {
+  const agent = agents.get(talk.id);
+  $('#speaker').textContent = `${agent.name} / ${agent.role}`;
+  $('#turns').textContent = talk.group.length > 1 ? `← → Interlocuteur ${talk.group.indexOf(talk.id) + 1} sur ${talk.group.length}` : '';
+  const options = CHOICES.map(([label], i) => [i + 1, i === 5 ? `Autonomie : ${MODES[agent.mode]}` : label]);
+  options.push(['T', 'Donner une consigne']);
+  if (talk.group.length > 1) options.push(['G', 'Consigne à tous']);
+  if (agent.status === 'working') options.push(['X', 'Interrompre']);
+  $('#choices').replaceChildren(...options.map(([key, label]) => { const item = element('span'); item.append(element('kbd', key), label); return item; }));
+}
+function write(everyone) {
+  talk.everyone = everyone;
+  $('#say').hidden = false;
+  $('#say label').textContent = everyone ? 'Consigne pour toute la table' : `Consigne pour ${agents.get(talk.id).name}`;
+  $('#words').value = '';
+  $('#words').focus();
+}
+$('#say').onsubmit = (event) => {
+  event.preventDefault();
+  const words = $('#words').value.trim();
+  $('#say').hidden = true;
+  $('#words').blur();
+  if (!words) return;
+  for (const id of talk.everyone ? talk.group : [talk.id]) order(agents.get(id), words, "C'est noté, je m'y mets.");
+};
+function talkKey(event) {
+  const key = event.key.toLowerCase();
+  const digit = /^(?:Digit|Numpad)([1-6])$/.exec(event.code)?.[1];
+  if (digit) CHOICES[digit - 1][1](agents.get(talk.id));
+  else if (key === 'e' || key === 'escape') endTalk();
+  else if (key === 't' || key === 'enter') write(false);
+  else if (key === 'g' && talk.group.length > 1) write(true);
+  else if (key === 'x' && agents.get(talk.id).status === 'working') ui.attempt(api('POST', `agents/${talk.id}/stop`, {}));
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    const { group } = talk;
+    if (group.length > 1) startTalk(group[(group.indexOf(talk.id) + (event.key === 'ArrowRight' ? 1 : group.length - 1)) % group.length]);
+  } else return;
+  event.preventDefault();
+}
+
+// --- Input ---
+const ui = createUi({
+  agents, projects,
+  visit(agent) {
+    const person = people.get(agent.id);
+    const back = person.seat === null ? Math.cos(person.desk.turn) : 0;
+    if (back) Object.assign(player, { x: person.desk.seat.x + 0.75, z: person.desk.seat.z + 0.95 * back, yaw: person.desk.turn + 0.42, pitch: -0.2 });
+    else Object.assign(player, { x: 0, z: -12.6, yaw: 0, pitch: -0.05 });
+  },
+  fired(agent) { ui.notify(`${agent.name} a quitté l'équipe.`); },
+});
+const locked = () => document.pointerLockElement === canvas;
+// Browsers refuse the lock for a moment after Escape: the start screen then offers a button.
+const lock = () => Promise.resolve(canvas.requestPointerLock()).catch(() => { if (!ui.open) $('#start').showModal(); });
+function overlay(run) {
+  keys.clear();
+  leaving = true;
+  document.exitPointerLock();
+  run();
+}
+let leaving = false;
+document.addEventListener('pointerlockchange', () => {
+  if (locked()) { if ($('#start').open) $('#start').close(); return; }
+  keys.clear();
+  if (talk) endTalk();
+  if (!leaving && !ui.open) $('#start').showModal();
+  leaving = false;
+});
+for (const dialog of document.querySelectorAll('dialog:not(#start)')) dialog.addEventListener('close', () => { if (!ui.open) setTimeout(() => ui.open || lock()); });
+$('#start').addEventListener('cancel', (event) => event.preventDefault());
+$('#enter').onclick = () => { $('#start').close(); lock(); };
+canvas.addEventListener('mousedown', () => { if (!locked()) lock(); else if (!talk) strike(); });
+document.addEventListener('mousemove', (event) => {
+  if (!locked() || talk) return;
+  player.yaw -= event.movementX * 0.0021;
+  player.pitch = THREE.MathUtils.clamp(player.pitch - event.movementY * 0.0021, -1.35, 1.35);
+});
+addEventListener('keydown', (event) => {
+  if (event.target.matches('input, textarea, select')) return;
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  const key = event.key.toLowerCase();
+  if ($('#inspect').open && key === 'e' && !event.repeat) { event.preventDefault(); return $('#inspect').close(); }
+  if ($('#directory').open && event.key === 'Tab' && !event.repeat && !event.target.closest('td, header')) { event.preventDefault(); return $('#directory').close(); }
+  if (ui.open || !locked()) return;
+  if (event.key === 'Tab') event.preventDefault();
+  if (talk) return event.repeat ? undefined : talkKey(event);
+  keys.add(event.code);
+  if (event.repeat) return;
+  if (event.key === 'Tab') overlay(ui.directory);
+  else if (/^(Digit|Numpad)0$/.test(event.code)) equip('fists');
+  else if (key === 'm') { muted = !muted; speechSynthesis.cancel(); ui.notify(muted ? 'Son coupé' : 'Son activé'); }
+  else if (['e', 'f', 'c', 'l'].includes(key)) focus?.[key]?.();
+});
+addEventListener('keyup', (event) => keys.delete(event.code));
+addEventListener('blur', () => keys.clear());
+
+// --- Live data ---
+function update(agent) {
+  const before = agents.get(agent.id);
+  agents.set(agent.id, agent);
+  if (!people.has(agent.id)) {
+    const person = new Person(agent);
+    people.set(agent.id, person);
+    scene.add(person.mesh);
+  }
+  dirty.add(agent.id);
+  ui.refresh(agent);
+  const finished = before?.status === 'working' && agent.status !== 'working';
+  if (talk?.id === agent.id) {
+    drawTalk();
+    if (finished) reply(agent, agent.last.text);
+    else if (agent.status === 'working' && agent.activity !== before?.activity) $('#talk blockquote small').textContent = agent.activity;
+  } else if (finished) ui.notify(`${agent.name} : ${STATUS[agent.status].label.toLowerCase()}. ${sentence(agent.last.text)}`);
+}
+function remove(id) {
+  const agent = agents.get(id);
+  if (!agent) return;
+  if (talk?.id === id) endTalk();
+  if (talk) talk.group = talk.group.filter((other) => other !== id);
+  if (seats.includes(id)) seats[seats.indexOf(id)] = null;
+  const person = people.get(id);
+  scene.remove(person.mesh);
+  person.dispose();
+  people.delete(id);
+  agents.delete(id);
+  const desk = desks[agent.desk];
+  desk.group.remove(desk.screen);
+  desk.screen.dispose();
+  desk.screen = null;
+  desk.sign.paint(drawDeskSign(null));
+  projectsDirty = true;
+  ui.refresh();
+}
+const events = new EventSource('/api/events');
+events.addEventListener('state', ({ data }) => {
+  const state = JSON.parse(data);
+  if (!office) furnish(state.desks);
+  ui.notify('');
+  for (const project of state.projects) projects.set(project.name, project);
+  for (const id of [...agents.keys()]) if (!state.agents.some((a) => a.id === id)) remove(id);
+  state.agents.forEach(update);
+  projectsDirty = true;
+});
+events.addEventListener('agent', ({ data }) => update(JSON.parse(data)));
+events.addEventListener('fired', ({ data }) => remove(JSON.parse(data).id));
+events.addEventListener('project', ({ data }) => { const project = JSON.parse(data); projects.set(project.name, project); projectsDirty = true; });
+events.onerror = () => ui.notify('Serveur injoignable, nouvelle tentative…', true);
+
+// --- Loop ---
+let last = performance.now();
+let slow = 0;
+let frames = 0;
+function frame(now) {
+  const elapsed = now - last;
+  last = now;
+  const dt = Math.min(elapsed / 1000, 0.05);
+  const time = now / 1000;
+  if (!talk && locked()) walk(dt);
+  camera.position.set(player.x, 1.66 + Math.sin(player.bob) * 0.018, player.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  camera.getWorldDirection(forward);
+  seats.forEach((id, seat) => { if (id && people.get(id).seat === null) people.get(id).goTo(seat); });
+  for (const [id, person] of people) {
+    if (person.seat !== null && seats[person.seat] !== id) person.goBack();
+    person.update(dt, time, agents.get(id).status);
+  }
+  swing = Math.max(0, swing - dt);
+  const push = Math.sin((swing / weapon.delay) * Math.PI);
+  weapon.mesh.visible = !talk && (weapon !== WEAPONS.fists || swing > 0);
+  weapon.mesh.position.set(0, Math.sin(player.bob) * 0.006, weapon === WEAPONS.pistol ? push * 0.05 : -push * 0.18);
+  weapon.mesh.rotation.set(weapon === WEAPONS.bat ? -push * 0.9 : weapon === WEAPONS.pistol ? push * 0.12 : 0, weapon === WEAPONS.bat ? push * 0.5 : 0, 0);
+  if (office) showPrompt();
+  renderer.render(scene, camera);
+
+  // Lowers the resolution when the machine cannot keep up.
+  if (elapsed < 200) { frames++; if (elapsed > 21) slow++; }
+  if (frames === 90) {
+    if (slow > 45 && ratio > 0.6) { ratio = Math.max(0.6, ratio * 0.85); resize(); }
+    frames = slow = 0;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+$('#start').showModal();
+
+// Handy in the browser console, and used by the browser check.
+globalThis.office = { player, agents, people, renderer, seats };
