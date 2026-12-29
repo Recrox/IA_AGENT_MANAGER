@@ -265,7 +265,7 @@ function things() {
     { x: 22.6, y: 1.4, z: -1.6, range: 2.6, title: 'Batte de baseball', keys: [['E', 'Prendre']], e: () => equip('bat') },
     { x: 22.6, y: 1.5, z: 1.6, range: 2.6, title: 'Pistolet', keys: [['E', 'Prendre']], e: () => equip('pistol') },
   ];
-  for (const x of [3.6, 0, -3.6]) list.push({ x, y: 1.9, z: 17.8, range: 5, title: 'Licence Claude', note: license ? license.limits.map((l) => `${l.name} : ${Math.round(l.left)} % restants`).join(', ') : licenseError, keys: [['E', 'Voir le détail']], e: () => overlay(() => ui.license(readLicense)) });
+  for (const x of [3.6, 0, -3.6]) list.push({ x, y: 1.9, z: 17.8, range: 5, title: 'Licence Claude', note: license ? license.limits.map((l) => `${l.name} : ${Math.round(l.used)} % utilisés`).join(', ') : licenseError, keys: [['E', 'Voir le détail']], e: () => overlay(() => ui.license(readLicense)) });
   for (const { place, index } of desks) {
     if (![...agents.values()].some((a) => a.desk === index)) list.push({ x: place.x, y: 1.1, z: place.z + Math.cos(place.turn) * 0.3, range: 2.4, title: 'Poste libre', keys: [['E', 'Recruter un agent']], e: () => overlay(() => ui.hire(index)) });
   }
@@ -322,7 +322,86 @@ function reply(agent, line) {
 }
 const order = (agent, message, line) => ui.attempt(api('POST', `agents/${agent.id}/message`, { text: message }).then(() => talk?.id === agent.id && reply(agent, line)));
 
+// --- Microphone: hold V to talk, release to send ---
+const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
+const MIC_ERRORS = {
+  'not-allowed': "Micro refusé. Autorisez-le avec l'icône à gauche de l'adresse, puis réessayez.",
+  'audio-capture': 'Aucun micro trouvé.',
+  'no-speech': "Je n'ai rien entendu.",
+  network: 'La reconnaissance vocale du navigateur est injoignable.',
+};
+let listening = null;
+let onDevice = null;
+// Prefers recognition on this machine. While its language pack downloads, the browser's online service is used.
+async function checkDevice() {
+  const options = { langs: ['fr-FR'], processLocally: true };
+  try {
+    const state = await Recognition.available(options);
+    if (state === 'downloadable') Recognition.install(options).then((done) => { onDevice = done; }, () => {});
+    return state === 'available';
+  } catch { return false; }
+}
+function heard(line) {
+  $('#talk blockquote b').textContent = 'Vous';
+  $('#talk blockquote p').textContent = line || 'Je vous écoute…';
+  $('#talk blockquote small').textContent = `Relâchez V pour envoyer, E pour annuler. Voix reconnue ${onDevice ? 'sur cette machine' : 'par le service en ligne du navigateur'}.`;
+}
+async function askMicrophone() {
+  // The permission question needs the mouse, so the view lets go of it first.
+  overlay(() => {});
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => track.stop());
+    ui.notify("Micro prêt. Parlez à l'agent avec F, puis maintenez V.");
+  } catch (error) { ui.notify(MIC_ERRORS[error.name === 'NotFoundError' ? 'audio-capture' : 'not-allowed']); }
+  lock();
+}
+async function listen() {
+  if (listening) return;
+  const mine = listening = { id: talk.id, line: '', error: '', released: false, recognition: null };
+  speechSynthesis.cancel();
+  const permission = await navigator.permissions.query({ name: 'microphone' }).catch(() => null);
+  onDevice ??= await checkDevice();
+  if (listening !== mine) return;
+  if (permission?.state === 'prompt') { listening = null; return askMicrophone(); }
+  if (mine.released) { listening = null; return; }
+  const recognition = mine.recognition = new Recognition();
+  Object.assign(recognition, { lang: 'fr-FR', continuous: true, interimResults: true });
+  if (onDevice) recognition.processLocally = true;
+  recognition.onresult = ({ results }) => {
+    mine.line = [...results].map((result) => result[0].transcript.trim()).join(' ').trim();
+    if (listening === mine) heard(mine.line);
+  };
+  recognition.onerror = ({ error }) => {
+    mine.error = MIC_ERRORS[error] ?? `Reconnaissance vocale impossible (${error}).`;
+    if (error === 'language-not-supported') onDevice = false;
+  };
+  recognition.onend = () => {
+    if (listening !== mine) return;
+    listening = null;
+    const agent = agents.get(mine.id);
+    // Only a deliberate release sends: a cut-off sentence is shown, never executed.
+    if (mine.released && mine.line) return order(agent, mine.line, "C'est noté, je m'y mets.");
+    $('#talk blockquote b').textContent = agent.name;
+    $('#talk blockquote p').textContent = mine.error || (mine.line ? `Le micro s'est coupé après : « ${mine.line} ». Rien n'a été envoyé.` : MIC_ERRORS['no-speech']);
+    $('#talk blockquote small').textContent = '';
+  };
+  heard('');
+  recognition.start();
+}
+function release() {
+  if (!listening) return;
+  listening.released = true;
+  listening.recognition?.stop();
+}
+function cancelListening() {
+  const { recognition } = listening ?? {};
+  listening = null;
+  recognition?.abort();
+}
+
 function startTalk(id) {
+  cancelListening();
   const group = present();
   talk = { id, group: group.includes(id) ? group : [id] };
   keys.clear();
@@ -333,6 +412,7 @@ function startTalk(id) {
   projectsDirty = true;
 }
 function endTalk() {
+  cancelListening();
   talk = null;
   $('#talk').hidden = true;
   $('#say').hidden = true;
@@ -344,7 +424,8 @@ function drawTalk() {
   $('#speaker').textContent = `${agent.name} / ${agent.role}`;
   $('#turns').textContent = talk.group.length > 1 ? `← → Interlocuteur ${talk.group.indexOf(talk.id) + 1} sur ${talk.group.length}` : '';
   const options = CHOICES.map(([label], i) => [i + 1, i === 5 ? `Autonomie : ${MODES[agent.mode]}` : label]);
-  options.push(['T', 'Donner une consigne']);
+  if (Recognition) options.push(['V', 'Maintenir pour parler']);
+  options.push(['T', 'Écrire une consigne']);
   if (talk.group.length > 1) options.push(['G', 'Consigne à tous']);
   if (agent.status === 'working') options.push(['X', 'Interrompre']);
   $('#choices').replaceChildren(...options.map(([key, label]) => { const item = element('span'); item.append(element('kbd', key), label); return item; }));
@@ -366,9 +447,11 @@ $('#say').onsubmit = (event) => {
 };
 function talkKey(event) {
   const key = event.key.toLowerCase();
+  if (listening && key !== 'e' && key !== 'escape') return event.preventDefault();
   const digit = /^(?:Digit|Numpad)([1-6])$/.exec(event.code)?.[1];
   if (digit) CHOICES[digit - 1][1](agents.get(talk.id));
   else if (key === 'e' || key === 'escape') endTalk();
+  else if (key === 'v' && Recognition) listen();
   else if (key === 't' || key === 'enter') write(false);
   else if (key === 'g' && talk.group.length > 1) write(true);
   else if (key === 'x' && agents.get(talk.id).status === 'working') ui.attempt(api('POST', `agents/${talk.id}/stop`, {}));
@@ -446,8 +529,11 @@ addEventListener('keydown', (event) => {
   else if (key === 'm') { muted = !muted; speechSynthesis.cancel(); ui.notify(muted ? 'Son coupé' : 'Son activé'); }
   else if (['e', 'f', 'c', 'l'].includes(key)) focus?.[key]?.();
 });
-addEventListener('keyup', (event) => keys.delete(event.code));
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', (event) => {
+  keys.delete(event.code);
+  if (event.key.toLowerCase() === 'v') release();
+});
+addEventListener('blur', () => { keys.clear(); if (talk && listening) endTalk(); });
 
 // --- Live data ---
 function update(agent) {
@@ -463,6 +549,7 @@ function update(agent) {
   const finished = before?.status === 'working' && agent.status !== 'working';
   if (talk?.id === agent.id) {
     drawTalk();
+    if (listening) return;
     if (finished) reply(agent, agent.last.text);
     else if (agent.status === 'working' && agent.activity !== before?.activity) $('#talk blockquote small').textContent = agent.activity;
   } else if (finished) ui.notify(`${agent.name} : ${STATUS[agent.status].label.toLowerCase()}. ${sentence(agent.last.text)}`);

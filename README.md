@@ -24,7 +24,8 @@ Dans le vôtre, approchez-vous d'un poste libre et appuyez sur `E` pour recruter
 |---|---|
 | `Z` `Q` `S` `D`, `Maj` | Marcher, courir |
 | `E` | Inspecter un agent, recruter, prendre une arme, lancer un projet |
-| `F` | Parler : progrès, blocages, revue de code, challenger, féliciter, autonomie, consigne libre |
+| `F` | Parler : progrès, blocages, revue de code, challenger, féliciter, autonomie, consigne écrite |
+| `V` maintenu | Pendant une conversation, dicter au micro ; relâcher envoie la consigne |
 | `C` | Inviter en réunion, ou renvoyer à son poste |
 | `Tab` | Annuaire : aller voir, rapports, interrompre, licencier |
 | Clic, `0` | Frapper, ranger l'arme |
@@ -34,13 +35,20 @@ Dans le vôtre, approchez-vous d'un poste libre et appuyez sur `E` pour recruter
 
 ![La salle Licence, avec des données de démonstration](docs/licence.jpg)
 
-Derrière l'entrée, trois écrans : votre abonnement, ce qu'il reste sur la session de 5 heures et sur la semaine, et les tokens consommés par chaque agent.
+Derrière l'entrée, trois écrans : votre abonnement, l'utilisation de la session et de la semaine avec ce qu'il reste, et les tokens consommés par chaque agent.
 Anthropic ne communique que des pourcentages, pas un nombre de tokens restants. La lecture est gratuite et votre adresse e-mail n'est jamais affichée.
+
+Claude Code ne signale pas les offres temporaires. Pour en afficher une, créez `data/offer.json` ; elle disparaît après sa date :
+
+```json
+{ "label": "x2", "until": "2027-01-03" }
+```
 
 ## Bon à savoir
 
 - **Coût.** Une consigne, « Revue de code » et « Challenger » lancent un vrai tour de Claude. « Progrès », « Blocages » et « Féliciter » ne consomment rien.
 - **Autonomie.** *Modifie les fichiers* : les commandes non autorisées sont refusées et l'agent lève la main. *Auto* : Claude Code décide lui-même des commandes sûres. *Lecture seule* : rien n'est modifié.
+- **Micro.** Il fonctionne dans Chrome et Edge. La voix est reconnue sur votre machine quand le navigateur le permet, sinon par son service en ligne (Google ou Microsoft) ; l'écran indique lequel est utilisé.
 - **Même dossier.** Deux agents du même projet travaillent dans le même dossier et peuvent se gêner. Donnez-leur des fichiers distincts, ou un projet par copie du dépôt.
 - **Données.** L'équipe et ses rapports sont dans `data/`, qui n'est jamais envoyé sur Git.
 - **Réglages.** `PORT` change le port, `CLAUDE_BIN` indique où se trouve Claude Code.

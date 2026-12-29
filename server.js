@@ -91,8 +91,8 @@ export function parseUsage(output) {
     if (!match) continue;
     const [, kind, scope, used, resets] = match;
     limits.push({
-      name: kind === 'session' ? 'Session de 5 heures' : !scope || scope === 'all models' ? 'Semaine, tous modèles' : `Semaine, ${scope}`,
-      left: Math.max(0, 100 - Number(used)), resetsAt: resetDate(resets), resets: resets ?? '',
+      name: kind === 'session' ? 'Session actuelle' : !scope || scope === 'all models' ? 'Semaine, tous les modèles' : `Semaine, ${scope}`,
+      used: Number(used), resetsAt: resetDate(resets), resets: resets ?? '',
     });
   }
   return limits;
@@ -247,6 +247,15 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     });
   }
 
+  // Claude Code does not report temporary offers, so the user can note one: data/offer.json, { "label": "x2", "until": "2027-01-03" }.
+  function readOffer() {
+    try {
+      const { label, until } = JSON.parse(fs.readFileSync(path.join(dataDir, 'offer.json'), 'utf8'));
+      const end = new Date(`${until}T23:59:59`);
+      return typeof label === 'string' && end > new Date() ? { label: label.slice(0, 12), until: end.toISOString() } : null;
+    } catch { return null; }
+  }
+
   // Both commands are answered by Claude Code itself: they use no tokens.
   async function readLicense() {
     const [status, usage] = await Promise.all([ask(['auth', 'status', '--json']), ask(['-p', '--no-session-persistence'], '/usage')]);
@@ -255,7 +264,7 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     // The e-mail address and internal identifiers stay out of the page: this room can end up on a stream.
     return {
       date: new Date().toISOString(), loggedIn: account.loggedIn === true, plan: account.subscriptionType ?? '', method: account.authMethod ?? '',
-      organisation: account.orgName ?? '', loginExpiresAt: account.loginExpiresAt ?? null, limits: parseUsage(usage), details: usage.trim(),
+      organisation: account.orgName ?? '', loginExpiresAt: account.loginExpiresAt ?? null, limits: parseUsage(usage), offer: readOffer(), details: usage.trim(),
     };
   }
   let license = null;

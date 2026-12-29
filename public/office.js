@@ -366,25 +366,27 @@ export function drawLicense(license, error, agents) {
       write(license.organisation || 'Aucune', 48, 326, 42);
       write('Connexion valable jusqu’au', 48, 408, 32, DIM);
       write(license.loginExpiresAt ? when(license.loginExpiresAt) : 'Non précisé', 48, 454, 42);
+      if (license.offer) write(`Offre ${license.offer.label} jusqu’au ${new Date(license.offer.until).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`, 48, 512, 32, '#4fb6e8');
       write(`Relevé à ${new Date(license.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`, 48, 560, 28, DIM);
     }),
-    board('Ce qu’il reste', (ctx, write, w) => {
+    board('Utilisation', (ctx, write, w) => {
       if (!license) return waiting(write);
       if (!license.limits.length) return write('Claude Code n’indique aucune limite pour ce compte.', 48, 170, 34, DIM);
       // shortcut: the screen has room for three limits, the details sheet lists them all.
       license.limits.slice(0, 3).forEach((limit, i) => {
         const y = 150 + i * 168;
-        const color = limit.left <= 10 ? '#ef6b5b' : limit.left <= 30 ? '#f2a14a' : '#5fd9a0';
-        write(limit.name, 48, y, 36, '#f0f5f4', w - 340);
+        const color = limit.used >= 90 ? '#ef6b5b' : limit.used >= 70 ? '#f2a14a' : '#5fd9a0';
+        write(limit.name, 48, y, 36, '#f0f5f4', w - 470);
+        if (license.offer) write(license.offer.label, 64 + ctx.measureText(limit.name).width, y, 34, '#4fb6e8', 90);
         ctx.textAlign = 'right';
-        write(`${Math.round(limit.left)} %`, w - 48, y + 6, 60, color, 240);
+        write(`${Math.round(limit.used)} % utilisés`, w - 48, y + 2, 44, color, 320);
         ctx.textAlign = 'left';
         ctx.fillStyle = '#22363d';
         ctx.fillRect(48, y + 22, w - 96, 30);
         ctx.fillStyle = color;
-        ctx.fillRect(48, y + 22, ((w - 96) * limit.left) / 100, 30);
+        ctx.fillRect(48, y + 22, ((w - 96) * Math.min(100, limit.used)) / 100, 30);
         const reset = limit.resetsAt ? when(limit.resetsAt) : limit.resets;
-        write(reset ? `Remise à zéro : ${reset}` : 'Pas encore entamée', 48, y + 90, 28, DIM);
+        write(`Reste ${Math.max(0, Math.round(100 - limit.used))} %${reset ? `, remise à zéro ${reset}` : ''}`, 48, y + 90, 28, DIM);
       });
     }),
     board('Tokens de l’équipe', (ctx, write, w) => {

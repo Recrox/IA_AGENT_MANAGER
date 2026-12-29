@@ -54,16 +54,18 @@ test('the demo and the real office never mix', async (t) => {
 });
 
 test('the licence shows what is left, without the e-mail address', async (t) => {
-  const { call } = await open(t);
+  const { call, dir } = await open(t);
+  fs.writeFileSync(path.join(dir, 'data', 'offer.json'), '{"label":"x2","until":"2999-01-03"}');
   const { status, data } = await call('GET', '/api/license');
+  assert.equal(data.offer.label, 'x2');
   assert.equal(status, 200);
-  assert.deepEqual(data.limits.map((l) => [l.name, l.left]), [['Session de 5 heures', 73], ['Semaine, tous modèles', 7]]);
+  assert.deepEqual(data.limits.map((l) => [l.name, l.used]), [['Session actuelle', 27], ['Semaine, tous les modèles', 93]]);
   assert.equal(data.limits[1].resetsAt, new Date(2027, 0, 1, 2).toISOString());
   assert.equal(data.plan, 'max');
   assert.doesNotMatch(JSON.stringify(data), /secret@/);
   assert.deepEqual(parseUsage('Current week (Opus): 0% used\nCurrent session: 12% used · resets soon'), [
-    { name: 'Semaine, Opus', left: 100, resetsAt: null, resets: '' },
-    { name: 'Session de 5 heures', left: 88, resetsAt: null, resets: 'soon' },
+    { name: 'Semaine, Opus', used: 0, resetsAt: null, resets: '' },
+    { name: 'Session actuelle', used: 12, resetsAt: null, resets: 'soon' },
   ]);
   assert.deepEqual(parseUsage('Usage is billed to your API key'), []);
 });
@@ -76,8 +78,9 @@ test('an agent works, reports, keeps its session and queues messages', async (t)
   assert.equal(first.status, 'done');
   assert.deepEqual(first.files, ['src/level.js']);
   assert.equal(first.images.length, 1);
-  assert.match(second.text, /16 caractères/);
-  assert.equal(second.text.split('session=')[1], first.text.split('session=')[1]);
+  assert.match(first.text, /^Je suis Finn.*n° 1/);
+  assert.match(second.text, /n° 2/);
+  assert.ok(second.text.includes('« é"&|%PATH% suite »'));
   // Two turns of one session: the totals are read, not added up again.
   const { cost, tokens } = (await officeState(`${base}/api`)).agents.find((a) => a.id === id);
   assert.equal(cost, 0.04);
