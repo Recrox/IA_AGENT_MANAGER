@@ -31,6 +31,7 @@ Tout est prérempli : les projets sont les dépôts Git rangés à côté de ce 
 | `Tab` | Annuaire : aller voir, rapports, interrompre, licencier |
 | Clic, `0` | Frapper ou tirer, ranger l'arme |
 | Clic maintenu, `R` | Avec le spray : peindre, changer de couleur |
+| `N` | Changer de musique, quand elle joue |
 | `M` | Couper le son |
 
 ## La salle Licence
@@ -45,6 +46,15 @@ Claude Code ne signale pas les offres temporaires. Pour en afficher une, créez 
 ```json
 { "label": "x2", "until": "2027-01-03" }
 ```
+
+## La salle Bourse
+
+![La salle Bourse](docs/bourse.jpg)
+
+À côté de la salle Licence : le S&P 500, D-Wave, NVIDIA, Apple, Tesla, Anthropic et SpaceX, relus toutes les 15 secondes tant que vous êtes sur place.
+`E` devant le grand écran ouvre l'explorateur : cherchez n'importe quelle action, indice, fonds ou cryptomonnaie, sur une séance ou jusqu'à 5 ans. `C` change la période, `L` remplace un des huit écrans.
+
+Les cours viennent de Yahoo Finance, sans compte ni clé. Seuls les symboles et les mots cherchés lui sont envoyés. Ce service n'est pas officiel : il peut changer ou s'arrêter.
 
 ## Bon à savoir
 
@@ -75,7 +85,8 @@ Faites `git pull` avant de reprendre le travail, car la release ajoute un commit
 > - *Salle de réunion* : un pupitre « Convoquer une réunion », une table, quatre places, un écran.
 > - *Armurerie* : une batte, un pistolet, un bazooka et un spray de peinture, en plus des poings.
 > - *Massage* : une masseuse, une table et des bougies, pour souffler pendant que les agents travaillent.
-> - *Terrasse* : vue sur la mer au couchant, un bar qui sert des cocktails, des transats, de la musique et une piste de danse.
+> - *Bourse* : les courbes en direct du S&P 500, de D-Wave, NVIDIA, Apple, Tesla, Anthropic et SpaceX, et un explorateur pour toutes les autres valeurs.
+> - *Terrasse* : vue sur la mer au couchant, un bar qui sert des cocktails, des transats, une piste de danse et un juke-box (house, hardstyle, lo-fi, synthwave).
 > - *Des chats* se promènent, s'assoient, dorment, miaulent, ronronnent quand on les caresse, et s'enfuient aux explosions.
 > - *Studio* : un grand écran par projet pour lancer le jeu ou le site.
 > - *Licence* : l'abonnement Claude, ce qu'il reste de chaque limite et les tokens consommés par l'équipe.

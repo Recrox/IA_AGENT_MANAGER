@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Kit, Panel } from './kit.js';
 import { buildOffice, deskPlace, drawDeskSign, drawLicense, drawProject, drawScreen, loadImage, nameplate, blocked, batKit, pistolKit, colliders, onTerrace, BAR, DESKS, LOUNGERS, MASSAGE, SEATS, STATUS } from './office.js';
-import { BEAT, Person } from './people.js';
+import { Person } from './people.js';
+import { createMusic } from './music.js';
 import { bazookaKit, CAT_LINES, createCats, createGlass, createPaint, createRockets, createSea, DRINKS, meow, PAINTS, purr, SIPS, sprayKit } from './fun.js';
+import { createMarket } from './market.js';
 import { $, address, api, createUi, useDemo, element, sentence, MODES } from './ui.js';
 
 const agents = new Map();
@@ -111,7 +113,10 @@ async function readLicense() {
   return license;
 }
 // Kept fresh only while someone is there to read it.
-setInterval(() => { if (chosen && player.z > 9 && !onTerrace(player) && !document.hidden && Date.now() - new Date(license?.date ?? 0) > 60_000) readLicense(); }, 3000);
+setInterval(() => { if (chosen && player.z > 9 && Math.abs(player.x) < 6 && !document.hidden && Date.now() - new Date(license?.date ?? 0) > 60_000) readLicense(); }, 3000);
+
+// --- Stock market: read only while someone can see the screens ---
+const market = createMarket(office.market, () => chosen && player.z > 9 && player.x < 6);
 
 // Screens are repainted at most four times per second, and only when something changed.
 const dirty = new Set();
@@ -198,30 +203,21 @@ function catSound(cat, purring) {
   else meow(audio, volume * 0.35, 0.85 + (cat.phase % 5) * 0.09);
 }
 
-// Terrace music, written note by note a little ahead of time.
-let nextNote = 0;
-let step = 0;
-function note(at, type, from, to, length, volume) {
-  const oscillator = new OscillatorNode(audio, { type, frequency: from });
-  oscillator.frequency.exponentialRampToValueAtTime(to, at + length);
-  const gain = new GainNode(audio, { gain: 0 });
-  gain.gain.setValueAtTime(volume, at);
-  gain.gain.exponentialRampToValueAtTime(0.001, at + length);
-  oscillator.connect(gain).connect(audio.destination);
-  oscillator.start(at);
-  oscillator.stop(at + length);
-}
-function music() {
-  if (muted || !locked() || !onTerrace(player)) return;
+// --- Jukebox ---
+const music = createMusic();
+const audible = () => !muted && chosen && !listening && !$('#start').open && (music.everywhere || onTerrace(player));
+function playMusic() {
+  if (!audible()) return;
   audio ??= new AudioContext();
-  nextNote = Math.max(nextNote, audio.currentTime + 0.03);
-  for (; nextNote < audio.currentTime + 0.15; nextNote += 0.25 / BEAT, step++) {
-    const root = [220, 174.6, 261.6, 196][Math.floor(step / 16) % 4];
-    if (step % 4 === 0) note(nextNote, 'sine', 140, 45, 0.22, 0.4);
-    if (step % 4 === 2) note(nextNote, 'triangle', root / 2, root / 2, 0.2, 0.22);
-    if ([0, 3, 6, 8, 11, 14].includes(step % 16)) { const high = root * [1, 1.5, 2, 1.5][step % 4] * 2; note(nextNote, 'triangle', high, high, 0.25, 0.07); }
-  }
+  music.play(audio, talk ? 0.25 : onTerrace(player) ? 1 : 0.55);
 }
+const paintJukebox = () => office.jukebox.paint(nameplate(music.station.name, '#ffd9a0', '#2b1420'));
+function changeMusic() {
+  music.change();
+  paintJukebox();
+  ui.notify(`Musique : ${music.station.name}`);
+}
+paintJukebox();
 
 // --- Weapons ---
 const GLOVE = '#2a3138';
@@ -405,6 +401,8 @@ function things() {
     { x: masseuse.x, y: 1.3, z: masseuse.z, range: 3.4, title: 'Nadia / Masseuse', keys: [['E', 'Se faire masser']], e: massage },
     { x: BAR.x, y: 1.3, z: 9.95, range: 2.8, title: 'Marco / Barman', note: `Ensuite : ${DRINKS[(served + 1) % DRINKS.length][0]}`, keys: [['E', 'Prendre un verre']], e: serve },
     ...LOUNGERS.filter((place) => place !== lounge).map((place) => ({ x: place.x, y: 0.5, z: place.z, range: 2.6, title: 'Transat', keys: [['E', "S'allonger face à la mer"]], e: () => lieDown(place) })),
+    ...market.things(overlay),
+    { x: 7.2, y: 1.1, z: 9.5, range: 2.8, title: 'Juke-box', note: music.station.name, keys: [['E', 'Changer de musique'], ['C', music.everywhere ? 'Seulement sur la terrasse' : 'Diffuser dans tout le bureau']], e: changeMusic, c: music.spread },
     ...cats.map((cat) => ({ x: cat.x, y: 0.25, z: cat.z, range: 2.6, title: `${cat.name}, chat de bureau`, keys: [['E', 'Caresser']], e: () => {
       const line = CAT_LINES[Math.floor(Math.random() * CAT_LINES.length)];
       cat.pet();
@@ -677,6 +675,7 @@ addEventListener('keydown', (event) => {
   if (event.key === 'Tab') overlay(ui.directory);
   else if (/^(Digit|Numpad)0$/.test(event.code)) equip('fists');
   else if (key === 'r' && weapon === WEAPONS.spray) changePaint();
+  else if (key === 'n' && audible()) changeMusic();
   else if (key === 'm') { muted = !muted; speechSynthesis.cancel(); audio?.[muted ? 'suspend' : 'resume'](); ui.notify(muted ? 'Son coupé' : 'Son activé'); }
   else if (['e', 'f', 'c', 'l'].includes(key)) focus?.[key]?.();
 });
@@ -765,10 +764,11 @@ function frame(now) {
   tipsy = Math.max(0, tipsy - dt / 90);
   camera.rotation.z = Math.sin(time * 70) * shake * 0.05 + Math.sin(time * 1.1) * tipsy * 0.05;
   drawSea(time);
-  music();
+  market.scroll(dt);
+  playMusic();
   for (const { person, turn } of CREW) {
     person.mesh.rotation.y = turn + Math.sin(time * 0.6 + person.phase) * 0.3;
-    person.update(dt, time, 'dance');
+    person.update(dt, time, 'dance', music.station.bpm / 60);
   }
   for (const cat of cats) {
     cat.update(dt, time);

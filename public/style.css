@@ -74,8 +74,8 @@ dd { margin: 0; }
 #full { max-height: 24vh; overflow: auto; padding: 18px 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 #directory { width: min(1080px, 94vw); }
-#directory header, #license header { display: flex; gap: 10px; margin-bottom: 18px; }
-#directory h2, #license h2 { flex: 1; }
+#directory header, #license header, #market header { display: flex; gap: 10px; margin-bottom: 18px; }
+#directory h2, #license h2, #market h2 { flex: 1; }
 #license { width: min(820px, 94vw); }
 #license pre { margin-top: 18px; white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.55 Consolas, monospace; }
 table { width: 100%; border-collapse: collapse; }
@@ -85,6 +85,24 @@ td:nth-child(4) { max-width: 300px; overflow: hidden; text-overflow: ellipsis; w
 td:last-child { white-space: nowrap; text-align: right; padding-right: 0; }
 td button { padding: 6px 11px; margin-left: 6px; font-size: 14px; }
 
+#market { width: min(1080px, 94vw); }
+#explore { display: grid; grid-template-columns: 280px 1fr; gap: 28px; }
+#found { display: grid; align-content: start; gap: 4px; margin-top: 12px; height: 430px; overflow: auto; }
+#found button { display: grid; text-align: left; padding: 8px 12px; overflow-wrap: anywhere; }
+#found b { font-weight: 600; }
+#explore section { min-width: 0; }
+#quote { display: grid; grid-template-columns: 1fr auto; gap: 2px 20px; }
+#quote h3, #quote b { font-size: 26px; line-height: 1.2; font-weight: 600; }
+#quote b, #quote span { text-align: right; }
+#ranges { display: flex; flex-wrap: wrap; gap: 4px; margin: 16px 0; }
+#ranges button { padding: 6px 12px; font-size: 14px; }
+#ranges [aria-pressed=true] { background: var(--accent); color: var(--ink); font-weight: 600; }
+#market canvas { display: block; width: 100%; height: 300px; cursor: crosshair; }
+#market canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#reading { min-height: 24px; margin: 8px 0 14px; }
+#market footer { display: flex; align-items: center; gap: 18px; }
+#place { background: var(--accent); color: var(--ink); font-weight: 600; flex: none; }
+#place:disabled { opacity: .4; cursor: default; }
 #hire { width: 580px; }
 #hire form { display: grid; gap: 16px; }
 #hire label { display: grid; gap: 5px; font-size: 15px; }
@@ -93,4 +111,4 @@ fieldset { border: 0; border-left: 2px solid var(--line); padding: 0 0 0 16px; d
 #hire footer { display: flex; gap: 10px; }
 .error { color: #ff9d8f; }
 .error:empty { display: none; }
-@media (max-width: 700px) { .pair, #sheet, #offices { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .pair, #sheet, #offices, #explore { grid-template-columns: 1fr; } #found { height: 150px; } }

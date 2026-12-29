@@ -177,10 +177,11 @@ export function buildOffice(scene, desks) {
   room(-25, -13, -6, 6, carpet('#1750a6'));
   room(-6, 6, 9, 18, carpet('#17436f', true));
   room(13, 23, -15, -6, carpet('#8a5f42', true));
+  room(-19, -6, 9, 18, carpet('#26343f', true));
   room(TERRACE.x1, TERRACE.x2, TERRACE.z1, TERRACE.z2, carpet('#b58a60', true), true);
 
   doorway(-13, 9, 13, 9);
-  wall(-6, 9, -6, 18); doorway(6, 9, 6, 18); wall(-6, 18, 6, 18); wall(13, 9, 20, 9);
+  doorway(-6, 9, -6, 18); wall(-19, 9, -13, 9); wall(-19, 9, -19, 18); wall(-19, 18, -6, 18); doorway(6, 9, 6, 18); wall(-6, 18, 6, 18); wall(13, 9, 20, 9);
   doorway(-13, -9, 13, -9);
   doorway(-13, -9, -13, 9);
   doorway(13, -9, 13, 9);
@@ -190,7 +191,7 @@ export function buildOffice(scene, desks) {
   wall(-25, -6, -25, 6); wall(-25, -6, -13, -6); wall(-25, 6, -13, 6);
 
   // Door signs, on both sides
-  for (const [label, back, x, z, turn] of [['RÉUNION', 'BULLPEN', 0, -9, 0], ['ARMURERIE', 'BULLPEN', 13, 0, -Math.PI / 2], ['STUDIO', 'BULLPEN', -13, 0, Math.PI / 2], ['LICENCE', 'BULLPEN', 0, 9, Math.PI], ['MASSAGE', 'ARMURERIE', 18, -6, 0], ['TERRASSE', 'LICENCE', 6, 13.5, -Math.PI / 2]]) {
+  for (const [label, back, x, z, turn] of [['RÉUNION', 'BULLPEN', 0, -9, 0], ['ARMURERIE', 'BULLPEN', 13, 0, -Math.PI / 2], ['STUDIO', 'BULLPEN', -13, 0, Math.PI / 2], ['LICENCE', 'BULLPEN', 0, 9, Math.PI], ['MASSAGE', 'ARMURERIE', 18, -6, 0], ['TERRASSE', 'LICENCE', 6, 13.5, -Math.PI / 2], ['BOURSE', 'LICENCE', -6, 13.5, Math.PI / 2]]) {
     const [nx, nz] = [Math.sin(turn) * 0.11, Math.cos(turn) * 0.11];
     add(new Panel(2.2, 0.42, 512, sign(label)), x + nx, 2.78, z + nz, turn);
     add(new Panel(2.2, 0.42, 512, sign(back)), x - nx, 2.78, z - nz, turn + Math.PI);
@@ -236,6 +237,25 @@ export function buildOffice(scene, desks) {
     add(new Kit().soft(3.5, 2.14, 0.06, 0.02, NAVY, 0, 0, 0).mesh(), x, 1.98, 17.88);
     return add(new Panel(3.36, 2, 1024), x, 1.98, 17.84, Math.PI);
   });
+
+  // Stock room: a big screen, eight around it, a ticker, and a desk facing them
+  const trading = new Kit().soft(5.1, 2.64, 0.06, 0.02, NAVY, -18.88, 1.45, 13.5, 0, Math.PI / 2, 0);
+  const screens = [9.12, 17.88].flatMap((z) => [-17.2, -14.4, -11.6, -8.8].map((x) => {
+    trading.soft(2.52, 1.64, 0.06, 0.02, NAVY, x, 1.75, z);
+    return add(new Panel(2.4, 1.52, 640), x, 1.75, z === 9.12 ? 9.16 : 17.84, z === 9.12 ? 0 : Math.PI);
+  }));
+  trading.soft(0.9, 0.06, 4.4, 0.02, WOOD, -13.6, 0.76, 13.5).box(0.06, 0.6, 4.2, NAVY, -13.95, 0.42, 13.5).box(0.08, 0.04, 4.2, '#e98b4a', -13.95, 0.14, 13.5);
+  for (const z of [12, 13.5, 15]) {
+    trading.soft(0.16, 0.02, 0.44, 0.006, '#d9dedd', -13.45, 0.8, z).ball(0.055, 0.02, 0.034, '#f2f4f2', -13.45, 0.8, z - 0.36).tube(0.04, 0.035, 0.09, '#f4f1ea', -13.7, 0.835, z + 0.45);
+    trading.soft(0.48, 0.08, 0.5, 0.035, NAVY, -12.75, 0.46, z).soft(0.06, 0.5, 0.46, 0.03, NAVY, -12.48, 0.8, z).tube(0.03, 0.22, 0.42, DARK, -12.75, 0.21, z);
+    collide(-12.7, z, 0.5, 0.5);
+  }
+  collide(-13.6, 13.5, 0.9, 4.4);
+  const tradingMesh = add(trading.mesh(), 0, 0, 0);
+  tradingMesh.castShadow = tradingMesh.receiveShadow = true;
+  const ticker = add(new Panel(8.7, 0.24, 2048), -18.9, 2.92, 13.5, Math.PI / 2);
+  ticker.material.map.wrapS = THREE.RepeatWrapping;
+  const market = { main: add(new Panel(4.96, 2.5, 1400), -18.84, 1.45, 13.5, Math.PI / 2), wall: screens, ticker };
 
   // Armory
   const armory = new Kit();
@@ -305,6 +325,12 @@ export function buildOffice(scene, desks) {
     for (let i = 0; i < 9; i++) deck.add(new THREE.SphereGeometry(1, 8, 6).scale(0.11, 0.62, 0.02).translate(0, 0.55, 0).rotateX(1 + (i % 3) * 0.3).rotateY(i * 0.7), i % 2 ? '#3f8f4c' : '#5aac58', px, 2.3, pz);
     collide(px, pz, 0.6, 0.6);
   }
+  deck.soft(1, 1.5, 0.5, 0.08, '#8a2f3f', 7.2, 0.75, 9.42).soft(0.8, 0.34, 0.06, 0.02, '#2b1420', 7.2, 1.16, 9.67).box(0.76, 0.5, 0.03, '#2b1420', 7.2, 0.52, 9.68);
+  for (let i = 0; i < 7; i++) deck.box(0.03, 0.46, 0.03, '#c9a05a', 6.9 + i * 0.1, 0.52, 9.7);
+  for (const side of [-1, 1]) bulbs.capsule(0.03, 1.1, side < 0 ? '#ff9ac0' : '#7fe0d6', 7.2 + side * 0.45, 0.8, 9.67);
+  bulbs.capsule(0.03, 0.8, '#ffd9a0', 7.2, 1.42, 9.67, 0, 0, Math.PI / 2);
+  collide(7.2, 9.42, 1, 0.55);
+  const jukebox = add(new Panel(0.74, 0.28, 384), 7.2, 1.16, 9.705);
   for (const z of [9.6, 13.4]) for (let i = 0; i <= 28; i++) {
     const sag = 2.95 - Math.sin((i / 28) * Math.PI) * 0.4;
     bulbs.ball(0.035, 0.045, 0.035, i % 2 ? '#ffd9a0' : '#fff1cf', x1 + 0.2 + i * 0.48, sag, z);
@@ -329,7 +355,7 @@ export function buildOffice(scene, desks) {
   add(cooler, 0, 0, 0);
   collide(-2.6, -8.6, 0.4, 0.4);
 
-  return { meetingScreen, plates, licenseScreens };
+  return { meetingScreen, plates, licenseScreens, market, jukebox };
 }
 
 export const nameplate = sign;

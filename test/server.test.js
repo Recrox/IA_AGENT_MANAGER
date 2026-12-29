@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createOffice, parseUsage } from '../server.js';
 import { findRepos } from '../repos.js';
+import { createMarket } from '../quotes.js';
 import { openDemo } from '../demo/office.js';
 
 process.env.FAKE_DELAY = '5';
@@ -158,4 +159,27 @@ test('agents survive a restart and a missing CLI is reported', async (t) => {
   assert.equal(list.length, 2);
   assert.equal(list[0].status, 'error');
   assert.match(list[0].text, /Impossible de lancer/);
+});
+
+test('stock prices: one bad symbol never hides the others', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const asked = [];
+  const market = createMarket(async (url) => {
+    asked.push(url);
+    if (url.includes('NOPE')) throw Object.assign(new Error('Valeur introuvable'), { status: 404 });
+    if (url.includes('search')) return { quotes: [{ symbol: 'MC.PA', longname: 'LVMH', exchDisp: 'Paris' }, { symbol: '../etc' }] };
+    const hours = { start: now - 3600, end: now + 3600 };
+    return { chart: { result: [{ meta: { symbol: 'ANT', longName: 'Anthropic, PBC', instrumentType: 'EQUITY', currency: 'USD', regularMarketPrice: 110, regularMarketTime: url.includes('OLD') ? now - 90000 : now, chartPreviousClose: 100, currentTradingPeriod: { regular: hours }, tradingPeriods: [[hours]] }, timestamp: [now - 120, now - 60, now], indicators: { quote: [{ close: [101, null, 110] }] } }] } };
+  });
+  const [good, bad, closed] = await market.quotes('ANT,NOPE,OLD', '1d');
+  assert.deepEqual([good.price, good.base, good.open, good.points.length], [110, 100, true, 2]);
+  assert.equal(bad.error, 'Valeur introuvable');
+  assert.equal(closed.open, false);
+  await market.quotes('ANT', '1d');
+  assert.equal(asked.length, 3, 'the second reading comes from the cache');
+  assert.throws(() => market.quotes('ANT/../../x', '1d'), { status: 400 });
+  assert.throws(() => market.quotes('ANT', 'constructor'), { status: 400 });
+  assert.throws(() => market.quotes(null, '1d'), { status: 400 });
+  assert.deepEqual(await market.search('lvmh'), [{ symbol: 'MC.PA', name: 'LVMH', exchange: 'Paris' }]);
+  await assert.rejects(market.search(' '), { status: 400 });
 });

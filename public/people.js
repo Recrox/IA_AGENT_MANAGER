@@ -76,9 +76,6 @@ function body(seed, outfit) {
   return k.skinned();
 }
 
-// Beats per second of the terrace music, so the dancers follow it.
-export const BEAT = 118 / 60;
-
 const HURT = ['Hé ! Arrête !', 'Aïe ! Ça va pas, non ?', "J'appelle les RH !", 'Je bosse, là !', 'Doucement, patron !'];
 
 export class Person {
@@ -145,7 +142,8 @@ export class Person {
     this.mesh.material.color.set(color);
   }
 
-  update(dt, time, status) {
+  // Dancers also get the tempo of the music, in beats per second.
+  update(dt, time, status, tempo) {
     const b = this.bones;
     const t = time + this.phase;
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
@@ -180,7 +178,7 @@ export class Person {
       const press = Math.sin(t * 2.2) * 0.18;
       Object.assign(pose, { y: 0.92, lean: -0.22 + press * 0.3, nod: -0.3, look: Math.sin(t * 0.5) * 0.1, arm: [0.75 + press, 0.75 - press], fore: [0.65, 0.65], leg: [0, 0], shin: [0, 0] });
     } else if (status === 'dance') {
-      const swing = Math.sin(time * BEAT * Math.PI);
+      const swing = Math.sin(time * tempo * Math.PI);
       const lift = [Math.max(0, swing), Math.max(0, -swing)];
       const [arm, fore] = [
         [[2.6 + swing * 0.3, 2.6 - swing * 0.3], [0.5, 0.5]],

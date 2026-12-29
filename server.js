@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { findRepos } from './repos.js';
+import { createMarket } from './quotes.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DESKS = 24; // same as the layout in public/office.js
@@ -101,7 +102,10 @@ export function parseUsage(output) {
   return limits;
 }
 
-export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findClaude(), base = '/api', openDemo, reposDir } = {}) {
+// Shared by the real office and the demo, so prices are read once.
+const sharedMarket = createMarket();
+
+export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findClaude(), base = '/api', openDemo, reposDir, market = sharedMarket } = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const state = { projects: [], agents: [] };
   const running = new Map();
@@ -380,7 +384,8 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
     if (origin && origin !== `http://${host}`) throw new HttpError(403, 'Origine refusée');
 
     let pathname;
-    try { pathname = decodeURIComponent(new URL(req.url, `http://${host}`).pathname); } catch { throw new HttpError(400, 'Adresse invalide'); }
+    let query;
+    try { ({ pathname, searchParams: query } = new URL(req.url, `http://${host}`)); pathname = decodeURIComponent(pathname); } catch { throw new HttpError(400, 'Adresse invalide'); }
     // The demo office is only created when someone asks for it.
     if (openDemo && pathname.startsWith('/demo/')) return (await (demo ??= openDemo())).route(req, res);
     const json = (status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
@@ -398,6 +403,8 @@ export function createOffice({ dataDir = path.join(ROOT, 'data'), claude = findC
         clients.add(res);
         return req.on('close', () => clients.delete(res));
       case 'GET license': return json(200, await getLicense());
+      case 'GET quotes': return json(200, await market.quotes(query.get('symbols'), query.get('range')));
+      case 'GET symbols': return json(200, await market.search(query.get('q')));
       case 'GET repos': return json(200, reposDir ? findRepos(reposDir).sort((a, b) => (a.cwd === ROOT) - (b.cwd === ROOT)) : []);
       case 'POST projects': return json(200, saveProject(await readJson(req)));
       case 'POST agents': return json(201, hire(await readJson(req)));
